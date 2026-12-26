@@ -9,9 +9,11 @@ import dev.wayleave.Api.Client;
 import dev.wayleave.relationships.HistoryCleanUp;
 import dev.wayleave.relationships.RelationshipStore;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @IntegrationTest
@@ -48,5 +50,28 @@ class CleanUpRaceTest {
                 .around(anyLong(), any(), any(), any(), any(), any());
         assertThat(client.check("document:a", "view", "user:anna", FAST).problem(503))
                 .isEqualTo("state_expired");
+    }
+
+    /** The cursor names this state for ever, so "send it again" would be wrong. */
+    @Test
+    void aListWhoseStateIsCleanedUpMeanwhileMustStartAgain() {
+        Client client = api.documents();
+        client.touch("document:a#viewer@user:anna", "document:b#viewer@user:anna");
+        Map<String, Object> question =
+                new HashMap<>(Map.of("type", "document", "permission", "viewer", "subject", "user:anna", "limit", 1));
+        question.put(
+                "cursor",
+                client.send(HttpMethod.POST, "/v1/list-resources", question)
+                        .expect(200)
+                        .text("nextCursor"));
+        client.delete("document:b#viewer@user:anna");
+        doAnswer(reading -> {
+                    assertThat(cleanUp.run(Duration.ZERO)).isPositive();
+                    return reading.callRealMethod();
+                })
+                .when(store)
+                .at(anyLong(), any());
+        assertThat(client.send(HttpMethod.POST, "/v1/list-resources", question).problem(410))
+                .isEqualTo("cursor_expired");
     }
 }

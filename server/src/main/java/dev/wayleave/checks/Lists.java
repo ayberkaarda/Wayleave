@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.NavigableSet;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -90,22 +91,24 @@ public class Lists {
         Place wanted = new Place(request.type(), request.permission());
         refuse("not_in_schema", schema.problemWith(wanted).or(() -> schema.problemWith(request.subject())));
         refuse("single_subject_needed", schema.cannotAnswer(wanted, request.subject()));
-        return page(
-                caller,
-                question,
-                start,
-                request.type(),
-                request.limit(),
-                evaluation.resources(caller.tenant(), start.state(), wanted, request.subject()),
-                schema.isUnconditional(wanted)
-                        ? id -> true
-                        : id -> evaluation
-                                .check(
-                                        caller.tenant(),
-                                        start.state(),
-                                        new SubjectSet(new ObjectRef(request.type(), id), request.permission()),
-                                        request.subject())
-                                .allowed());
+        return goOn(
+                request.cursor(),
+                () -> page(
+                        caller,
+                        question,
+                        start,
+                        request.type(),
+                        request.limit(),
+                        evaluation.resources(caller.tenant(), start.state(), wanted, request.subject()),
+                        schema.isUnconditional(wanted)
+                                ? id -> true
+                                : id -> evaluation
+                                        .check(
+                                                caller.tenant(),
+                                                start.state(),
+                                                new SubjectSet(new ObjectRef(request.type(), id), request.permission()),
+                                                request.subject())
+                                        .allowed()));
     }
 
     /** The objects of a type, for example users, that have the permission on the resource. */
@@ -121,22 +124,24 @@ public class Lists {
         SubjectSet resource = new SubjectSet(request.resource(), request.permission());
         Place place = new Place(request.resource().type(), request.permission());
         refuse("not_in_schema", schema.problemWith(place).or(() -> schema.problemWithType(request.type())));
-        return page(
-                caller,
-                question,
-                start,
-                request.type(),
-                request.limit(),
-                evaluation.subjects(caller.tenant(), start.state(), resource, request.type()),
-                schema.isUnconditional(place)
-                        ? id -> true
-                        : id -> evaluation
-                                .check(
-                                        caller.tenant(),
-                                        start.state(),
-                                        resource,
-                                        new Subject.One(new ObjectRef(request.type(), id)))
-                                .allowed());
+        return goOn(
+                request.cursor(),
+                () -> page(
+                        caller,
+                        question,
+                        start,
+                        request.type(),
+                        request.limit(),
+                        evaluation.subjects(caller.tenant(), start.state(), resource, request.type()),
+                        schema.isUnconditional(place)
+                                ? id -> true
+                                : id -> evaluation
+                                        .check(
+                                                caller.tenant(),
+                                                start.state(),
+                                                resource,
+                                                new Subject.One(new ObjectRef(request.type(), id)))
+                                        .allowed()));
     }
 
     private ListCursor start(
@@ -150,11 +155,31 @@ public class Lists {
                     HttpStatus.BAD_REQUEST, "bad_request", "The cursor decides the state. Leave out the consistency.");
         }
         ListCursor start = cursors.read(caller.tenant(), question, cursor);
-        if (!revisions.isReadable(caller.tenant(), start.state().revision())) {
-            throw new ApiException(
-                    HttpStatus.GONE, "cursor_expired", "The list is too old to go on. Start again without a cursor.");
+        // A later state than the latest one was lost with the database. Answers about it would be about something else.
+        if (!revisions.isReadable(caller.tenant(), start.state().revision())
+                || (start.state().compareTo(caller.latest().state()) > 0
+                        && start.state()
+                                        .compareTo(revisions
+                                                .latest(caller.tenant())
+                                                .state())
+                                > 0)) {
+            throw expired();
         }
         return start;
+    }
+
+    /** Sending a request again helps if its state was cleaned up meanwhile, but a cursor always names the same state. */
+    private static <T> T goOn(@Nullable String cursor, Supplier<T> list) {
+        try {
+            return list.get();
+        } catch (ApiException e) {
+            throw cursor != null && e.code().equals("state_expired") ? expired() : e;
+        }
+    }
+
+    private static ApiException expired() {
+        return new ApiException(
+                HttpStatus.GONE, "cursor_expired", "The list is too old to go on. Start again without a cursor.");
     }
 
     private ObjectPage page(
