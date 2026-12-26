@@ -54,8 +54,21 @@ class ExpandTest {
         InMemory state = new InMemory(IntStream.range(0, 100)
                 .mapToObj(i -> Relationship.parse("group:a#member@user:u" + i))
                 .toList());
-        assertThat(expand(state, "group:a#member", 101).subjects()).hasSize(100);
-        assertThatExceptionOfType(LimitExceededException.class).isThrownBy(() -> expand(state, "group:a#member", 100));
+        assertThat(expand(state, "group:a#member", 102).subjects()).hasSize(100);
+        assertThatExceptionOfType(LimitExceededException.class).isThrownBy(() -> expand(state, "group:a#member", 101));
+    }
+
+    /** Each folder names the same relation again and again, which reads nothing but makes the tree larger. */
+    @Test
+    void repeatedPartsCountToo() {
+        Schema schema = SchemaParser.parse(
+                "type user {} type a { relation x: user permission y = x" + " + x".repeat(99) + " }");
+        assertThatExceptionOfType(LimitExceededException.class)
+                .isThrownBy(() -> Expand.expand(
+                        schema,
+                        new InMemory(List.of()),
+                        new Limits(25, 50),
+                        new SubjectSet(ObjectRef.parse("a:1"), "y")));
     }
 
     private static SubjectTree expand(InMemory state, String set) {
