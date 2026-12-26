@@ -1,5 +1,7 @@
 package dev.wayleave.schemas;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import dev.wayleave.domain.Schema;
 import dev.wayleave.domain.SchemaParser;
 import dev.wayleave.web.ApiException;
@@ -13,16 +15,51 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class Schemas {
 
+    /** Characters of schema text whose parsed form is kept. */
+    private static final long MAX_KEPT = 10_000_000;
+
+    private record State(long tenant, long revision) {}
+
+    private record Parsed(Schema schema, int length) {}
+
+    private final Cache<String, Schema> bySource = Caffeine.newBuilder()
+            .maximumWeight(MAX_KEPT)
+            .weigher((String source, Schema schema) -> 100 + source.length())
+            .build();
+    private final Cache<State, Parsed> byState = Caffeine.newBuilder()
+            .maximumWeight(MAX_KEPT)
+            .weigher((State state, Parsed parsed) -> 100 + parsed.length())
+            .build();
     private final JdbcClient jdbc;
 
     Schemas(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
-    /** The schema in force at a revision. */
+    /** The schema in force at a revision that is committed. A committed state never changes, so this can be kept. */
+    public Schema atCommitted(long tenant, long revision) {
+        State state = new State(tenant, revision);
+        Parsed kept = byState.getIfPresent(state);
+        if (kept == null) {
+            kept = parsed(tenant, revision);
+            byState.put(state, kept);
+        }
+        return kept.schema();
+    }
+
+    /**
+     * The schema in force at the revision that this transaction is taking. If it fails, the same number will name
+     * another state.
+     */
     public Schema at(long tenant, long revision) {
+        return parsed(tenant, revision).schema();
+    }
+
+    private Parsed parsed(long tenant, long revision) {
         return find(tenant, revision)
-                .map(version -> SchemaParser.parse(version.source()))
+                .map(version -> new Parsed(
+                        bySource.get(version.source(), SchemaParser::parse),
+                        version.source().length()))
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.UNPROCESSABLE_CONTENT,
                         "no_schema",
