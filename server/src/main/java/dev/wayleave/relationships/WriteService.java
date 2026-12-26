@@ -1,0 +1,69 @@
+package dev.wayleave.relationships;
+
+import dev.wayleave.domain.Relationship;
+import dev.wayleave.domain.Schema;
+import dev.wayleave.relationships.WriteRequest.Change;
+import dev.wayleave.relationships.WriteRequest.Operation;
+import dev.wayleave.relationships.WriteRequest.Precondition;
+import dev.wayleave.schemas.Schemas;
+import dev.wayleave.tenants.Revisions;
+import dev.wayleave.web.ApiException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class WriteService {
+
+    private final Revisions revisions;
+    private final Schemas schemas;
+    private final RelationshipStore store;
+
+    WriteService(Revisions revisions, Schemas schemas, RelationshipStore store) {
+        this.revisions = revisions;
+        this.schemas = schemas;
+        this.store = store;
+    }
+
+    /** Applies the changes and returns the revision at which they are visible. */
+    @Transactional
+    public long write(long tenant, List<Precondition> preconditions, List<Change> changes) {
+        Set<Relationship> seen = new HashSet<>();
+        for (Change change : changes) {
+            if (!seen.add(change.relationship())) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST, "duplicate_change", change.relationship() + " is changed twice.");
+            }
+        }
+        long revision = revisions.next(tenant);
+        Schema schema = schemas.at(tenant, revision);
+        for (Precondition precondition : preconditions) {
+            if (store.exists(tenant, precondition.relationship()) != precondition.exists()) {
+                throw new ApiException(
+                        HttpStatus.CONFLICT,
+                        "precondition_failed",
+                        "%s %s."
+                                .formatted(
+                                        precondition.relationship(),
+                                        precondition.exists() ? "does not exist" : "exists"));
+            }
+        }
+        for (Change change : changes) {
+            Relationship one = change.relationship();
+            if (change.operation() == Operation.DELETE) {
+                store.delete(tenant, one, revision);
+                continue;
+            }
+            schema.problemWith(one).ifPresent(problem -> {
+                throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "does_not_fit_schema", one + ": " + problem);
+            });
+            if (!store.add(tenant, one, revision) && change.operation() == Operation.CREATE) {
+                throw new ApiException(HttpStatus.CONFLICT, "relationship_exists", one + " exists already.");
+            }
+        }
+        return revision;
+    }
+}
