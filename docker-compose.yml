@@ -59,6 +59,7 @@ services:
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     ports:
       - "127.0.0.1:${WAYLEAVE_PORT:-8080}:8080"
+      - "127.0.0.1:${WAYLEAVE_GRPC_PORT:-9090}:9090"
     depends_on:
       demo-tenant:
         condition: service_completed_successfully

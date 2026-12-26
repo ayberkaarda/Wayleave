@@ -26,6 +26,18 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  grpc:
+    server:
+      port: ${WAYLEAVE_GRPC_PORT:9090}
+      # As over HTTP.
+      inbound:
+        message:
+          max-size: 2MB
+      # The management port tells it, and every call here needs a key.
+      health:
+        enabled: false
+      shutdown:
+        grace-period: 8s
   servlet:
     multipart:
       enabled: false
