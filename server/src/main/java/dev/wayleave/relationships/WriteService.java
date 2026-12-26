@@ -11,6 +11,7 @@ import dev.wayleave.web.ApiException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +41,14 @@ class WriteService {
         }
         long revision = revisions.next(tenant);
         Schema schema = schemas.at(tenant, revision);
+        // Also for what is deleted or expected: a name that the schema does not know is a mistake and not a "no".
+        Stream.concat(
+                        preconditions.stream().map(Precondition::relationship),
+                        changes.stream().map(Change::relationship))
+                .forEach(one -> schema.problemWith(one).ifPresent(problem -> {
+                    throw new ApiException(
+                            HttpStatus.UNPROCESSABLE_CONTENT, "does_not_fit_schema", one + ": " + problem);
+                }));
         for (Precondition precondition : preconditions) {
             if (store.exists(tenant, precondition.relationship()) != precondition.exists()) {
                 throw new ApiException(
@@ -51,16 +60,14 @@ class WriteService {
                                         precondition.exists() ? "does not exist" : "exists"));
             }
         }
+        int position = 0;
         for (Change change : changes) {
             Relationship one = change.relationship();
             if (change.operation() == Operation.DELETE) {
                 store.delete(tenant, one, revision);
                 continue;
             }
-            schema.problemWith(one).ifPresent(problem -> {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "does_not_fit_schema", one + ": " + problem);
-            });
-            if (!store.add(tenant, one, revision) && change.operation() == Operation.CREATE) {
+            if (!store.add(tenant, one, new Cursor(revision, ++position)) && change.operation() == Operation.CREATE) {
                 throw new ApiException(HttpStatus.CONFLICT, "relationship_exists", one + " exists already.");
             }
         }

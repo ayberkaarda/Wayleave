@@ -14,8 +14,8 @@ import org.jspecify.annotations.Nullable;
  * @param preconditions what must be true before; otherwise nothing changes
  */
 record WriteRequest(
-        @Nullable @Valid @Size(max = MAX) List<Precondition> preconditions,
-        @NotEmpty @Valid @Size(max = MAX) List<Change> changes) {
+        @Nullable @Size(max = MAX) List<@NotNull @Valid Precondition> preconditions,
+        @NotEmpty @Size(max = MAX) List<@NotNull @Valid Change> changes) {
 
     static final int MAX = 1_000;
 

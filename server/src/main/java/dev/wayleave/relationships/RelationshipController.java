@@ -5,7 +5,7 @@ import dev.wayleave.tenants.Caller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -50,13 +50,13 @@ class RelationshipController {
             @RequestParam(defaultValue = "") String relation,
             @RequestParam(defaultValue = "") String subjectType,
             @RequestParam(defaultValue = "") String subjectId,
-            @RequestParam(defaultValue = "0") @PositiveOrZero long cursor,
+            @RequestParam(defaultValue = "0-0") @Pattern(regexp = Cursor.FORMAT) String cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
         Filter filter = new Filter(objectType, objectId, relation, subjectType, subjectId);
-        List<RelationshipStore.Row> rows = store.list(caller.tenant(), filter, cursor, limit + 1);
+        List<RelationshipStore.Row> rows = store.list(caller.tenant(), filter, Cursor.parse(cursor), limit + 1);
         List<RelationshipStore.Row> page = rows.subList(0, Math.min(limit, rows.size()));
         return new Page(
                 page.stream().map(RelationshipStore.Row::relationship).toList(),
-                rows.size() > limit ? String.valueOf(page.getLast().id()) : null);
+                rows.size() > limit ? page.getLast().place().toString() : null);
     }
 }

@@ -21,22 +21,22 @@ import org.springframework.stereotype.Repository;
 public class RelationshipStore implements StoredShapes {
 
     /** A relationship with its place in the list. */
-    record Row(long id, Relationship relationship) {}
+    record Row(Cursor place, Relationship relationship) {}
 
     private static final String COLUMNS =
-            " r.id, r.object_type, r.object_id, r.relation, r.subject_type, r.subject_id, r.subject_relation ";
+            " r.created_revision, r.position, r.object_type, r.object_id, r.relation, r.subject_type, r.subject_id, r.subject_relation ";
 
     private static final String THIS_ONE = """
              where tenant_id = :tenant and object_type = :objectType and object_id = :objectId and relation = :relation
                and subject_type = :subjectType and subject_id = :subjectId and subject_relation = :subjectRelation
-               and deleted_revision is null
+               and deleted_revision = 9223372036854775807
             """;
 
     private static final String IN_SETS = """
               from unnest(cast(:types as text[]), cast(:ids as text[]), cast(:relations as text[])) as s (type, id, relation)
               join relationship r on r.tenant_id = :tenant and r.object_type = s.type and r.object_id = s.id
                    and r.relation = s.relation
-             where r.created_revision <= :revision and (r.deleted_revision is null or r.deleted_revision > :revision)
+             where r.created_revision <= :revision and r.deleted_revision > :revision
             """;
 
     private final JdbcClient jdbc;
@@ -61,14 +61,25 @@ public class RelationshipStore implements StoredShapes {
 
             @Override
             public List<Relationship> toSets(Collection<SubjectSet> sets, int limit) {
-                return sets(IN_SETS + " and r.subject_relation <> '' limit :limit", sets)
+                return subjectSets(sets)
                         .param("limit", limit)
                         .query((rs, row) -> relationship(rs))
                         .list();
             }
 
+            private StatementSpec subjectSets(Collection<SubjectSet> sets) {
+                return sets(" distinct on (r.subject_type, r.subject_id, r.subject_relation)", IN_SETS + """
+                                   and r.subject_relation <> ''
+                                 order by r.subject_type, r.subject_id, r.subject_relation limit :limit
+                                """, sets);
+            }
+
             private StatementSpec sets(String sql, Collection<SubjectSet> sets) {
-                return jdbc.sql("select" + COLUMNS + sql)
+                return sets("", sql, sets);
+            }
+
+            private StatementSpec sets(String distinct, String sql, Collection<SubjectSet> sets) {
+                return jdbc.sql("select" + distinct + COLUMNS + sql)
                         .param("tenant", tenant)
                         .param("revision", revision)
                         .param("types", column(sets, set -> set.object().type()))
@@ -91,15 +102,19 @@ public class RelationshipStore implements StoredShapes {
     }
 
     /** Returns false if it exists already. */
-    boolean add(long tenant, Relationship one, long revision) {
+    boolean add(long tenant, Relationship one, Cursor place) {
         return named("""
                         insert into relationship (tenant_id, object_type, object_id, relation, subject_type, subject_id,
-                                                  subject_relation, created_revision)
+                                                  subject_relation, created_revision, position)
                         values (:tenant, :objectType, :objectId, :relation, :subjectType, :subjectId, :subjectRelation,
-                                :revision)
+                                :revision, :position)
                         on conflict (tenant_id, object_type, object_id, relation, subject_type, subject_id, subject_relation)
-                              where deleted_revision is null do nothing
-                        """, tenant, one).param("revision", revision).update() == 1;
+                              where deleted_revision = 9223372036854775807 do nothing
+                        """, tenant, one)
+                        .param("revision", place.revision())
+                        .param("position", place.position())
+                        .update()
+                == 1;
     }
 
     /** Returns false if there is no such relationship. */
@@ -111,37 +126,51 @@ public class RelationshipStore implements StoredShapes {
     }
 
     /** What exists now, in the order of creation, after the row {@code after}. Empty filters match everything. */
-    List<Row> list(long tenant, Filter filter, long after, int limit) {
+    List<Row> list(long tenant, Filter filter, Cursor after, int limit) {
         return jdbc.sql("select" + COLUMNS + """
                           from relationship r
-                         where r.tenant_id = :tenant and r.deleted_revision is null and r.id > :after
+                         where r.tenant_id = :tenant and r.deleted_revision = 9223372036854775807
+                           and (r.created_revision, r.position) > (:afterRevision, :afterPosition)
                            and (:objectType = '' or r.object_type = :objectType)
                            and (:objectId = '' or r.object_id = :objectId)
                            and (:relation = '' or r.relation = :relation)
                            and (:subjectType = '' or r.subject_type = :subjectType)
                            and (:subjectId = '' or r.subject_id = :subjectId)
-                         order by r.id limit :limit
+                         order by r.created_revision, r.position limit :limit
                         """)
                 .param("tenant", tenant)
-                .param("after", after)
+                .param("afterRevision", after.revision())
+                .param("afterPosition", after.position())
                 .param("objectType", filter.objectType())
                 .param("objectId", filter.objectId())
                 .param("relation", filter.relation())
                 .param("subjectType", filter.subjectType())
                 .param("subjectId", filter.subjectId())
                 .param("limit", limit)
-                .query((rs, row) -> new Row(rs.getLong("id"), relationship(rs)))
+                .query((rs, row) ->
+                        new Row(new Cursor(rs.getLong("created_revision"), rs.getInt("position")), relationship(rs)))
                 .list();
     }
 
     @Override
     public List<Relationship> examples(long tenant) {
+        // Jumps from one kind to the next in the index instead of reading every relationship.
         return jdbc.sql("""
-                        select distinct on (r.object_type, r.relation, r.subject_type, r.subject_relation)
-                        """ + COLUMNS + """
-                          from relationship r where r.tenant_id = :tenant and r.deleted_revision is null
-                         order by r.object_type, r.relation, r.subject_type, r.subject_relation, r.id
-                        """)
+                        with recursive kind as (
+                            (select r.* from relationship r
+                              where r.tenant_id = :tenant and r.deleted_revision = 9223372036854775807
+                              order by r.object_type, r.relation, r.subject_type, r.subject_relation limit 1)
+                            union all
+                            select following.*
+                              from kind k cross join lateral (
+                                select r.* from relationship r
+                                 where r.tenant_id = :tenant and r.deleted_revision = 9223372036854775807
+                                   and (r.object_type, r.relation, r.subject_type, r.subject_relation)
+                                     > (k.object_type, k.relation, k.subject_type, k.subject_relation)
+                                 order by r.object_type, r.relation, r.subject_type, r.subject_relation limit 1
+                              ) following
+                        )
+                        select""" + COLUMNS + "from kind r")
                 .param("tenant", tenant)
                 .query((rs, row) -> relationship(rs))
                 .list();
