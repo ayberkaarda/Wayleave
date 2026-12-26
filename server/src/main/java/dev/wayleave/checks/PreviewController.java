@@ -24,7 +24,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -99,28 +98,13 @@ class PreviewController {
         List<Compared> compared = new ArrayList<>();
         if (basis.misfits().isEmpty() && request.checks() != null) {
             Optional<Schema> before = basis.current().map(version -> schemas.atCommitted(tenant, state.revision()));
-            long begin = System.nanoTime();
+            long end = System.nanoTime() + MAX_TIME;
             for (Sample sample : request.checks()) {
-                if (System.nanoTime() - begin > MAX_TIME) {
-                    throw new ApiException(
-                            HttpStatus.UNPROCESSABLE_CONTENT,
-                            "limit_exceeded",
-                            "This takes too long. Send fewer checks.");
-                }
-                SubjectSet set = new SubjectSet(sample.resource(), sample.permission());
                 compared.add(compare(
                         sample,
-                        before.map(schema -> outcome(
-                                        schema,
-                                        set,
-                                        sample.subject(),
-                                        () -> evaluation.check(tenant, state, set, sample.subject())))
+                        before.map(schema -> outcome(schema, tenant, state, sample, end))
                                 .orElseGet(() -> error("There is no schema yet.")),
-                        outcome(
-                                after,
-                                set,
-                                sample.subject(),
-                                () -> evaluation.checkWith(after, tenant, state, set, sample.subject()))));
+                        outcome(after, tenant, state, sample, end)));
             }
         }
         return new Preview(
@@ -142,15 +126,21 @@ class PreviewController {
                 changed ? after : new Outcome(after.answer(), after.problem(), null));
     }
 
-    private static Outcome outcome(Schema schema, SubjectSet set, Subject subject, Supplier<Explanation> check) {
+    private Outcome outcome(Schema schema, long tenant, State state, Sample sample, long end) {
+        if (System.nanoTime() - end > 0) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_CONTENT, "limit_exceeded", "This takes too long. Send fewer checks.");
+        }
+        SubjectSet set = new SubjectSet(sample.resource(), sample.permission());
+        Place place = new Place(sample.resource().type(), sample.permission());
         Optional<String> problem = schema.problemWith(set)
-                .or(() -> schema.problemWith(subject))
-                .or(() -> schema.cannotAnswer(new Place(set.object().type(), set.relation()), subject));
+                .or(() -> schema.problemWith(sample.subject()))
+                .or(() -> schema.cannotAnswer(place, sample.subject()));
         if (problem.isPresent()) {
             return error(problem.get());
         }
         try {
-            Explanation explanation = check.get();
+            Explanation explanation = evaluation.checkWith(schema, tenant, state, set, sample.subject());
             return new Outcome(explanation.allowed() ? Answer.ALLOWED : Answer.DENIED, null, explanation);
         } catch (LimitExceededException e) {
             return error(String.valueOf(e.getMessage()));

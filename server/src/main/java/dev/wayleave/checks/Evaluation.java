@@ -113,7 +113,10 @@ class Evaluation {
         return answer;
     }
 
-    /** What another schema would answer about the same relationships. They must fit it. Nothing is kept. */
+    /**
+     * What a schema answers about these relationships, which must fit it. Uses no earlier answers and keeps none: they
+     * can reach further than one check may, so two schemas could not be compared.
+     */
     Explanation checkWith(Schema schema, long tenant, State state, SubjectSet set, Subject subject) {
         Explanation answer = new Check(schema, store.at(tenant, state), properties.limits()).check(set, subject);
         requireComplete(tenant, state);

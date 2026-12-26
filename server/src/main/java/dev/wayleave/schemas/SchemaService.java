@@ -6,8 +6,10 @@ import dev.wayleave.tenants.Caller;
 import dev.wayleave.tenants.Revisions;
 import dev.wayleave.tenants.State;
 import dev.wayleave.web.ApiException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -50,13 +52,12 @@ public class SchemaService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Basis basis(long tenant, Schema schema) {
         State state = revisions.latest(tenant).state();
-        return new Basis(state, schemas.find(tenant, state.revision()), misfits(tenant, schema));
+        return new Basis(state, schemas.find(tenant, state.revision()), misfits(tenant, state.expired(), schema));
     }
 
-    private List<String> misfits(long tenant, Schema schema) {
-        return stored.examples(tenant).stream()
+    private List<String> misfits(long tenant, Instant expired, Schema schema) {
+        return stored.examples(tenant, expired).stream()
                 .flatMap(example -> schema.problemWith(example).stream().map(problem -> example + ": " + problem))
-                .limit(SHOWN)
                 .toList();
     }
 
@@ -80,13 +81,13 @@ public class SchemaService {
         }
         // Nobody should have to delete what has expired and is only waiting to be marked.
         stored.dropExpired(caller.tenant(), revision);
-        List<String> misfits = misfits(caller.tenant(), schema);
+        List<String> misfits = misfits(caller.tenant(), Instant.EPOCH, schema);
         if (!misfits.isEmpty()) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "schema_in_use",
                     "Delete the relationships that the new schema does not accept first. For example "
-                            + String.join(" ", misfits));
+                            + misfits.stream().limit(SHOWN).collect(Collectors.joining(" ")));
         }
         schemas.add(caller.tenant(), before + 1, source, revision, caller.keyId());
         return schemas.find(caller.tenant(), revision).orElseThrow();

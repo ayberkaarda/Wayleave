@@ -346,18 +346,20 @@ public class RelationshipStore implements StoredShapes {
     }
 
     @Override
-    public List<Relationship> examples(long tenant) {
+    public List<Relationship> examples(long tenant, Instant expired) {
         // Jumps from one kind to the next in the index instead of reading every relationship.
         return jdbc.sql("""
                         with recursive kind as (
                             (select r.* from relationship r
                               where r.tenant_id = :tenant and r.deleted_revision = 9223372036854775807
+                                and r.expires_at > :expired
                               order by r.object_type, r.relation, r.subject_type, r.subject_relation limit 1)
                             union all
                             select following.*
                               from kind k cross join lateral (
                                 select r.* from relationship r
                                  where r.tenant_id = :tenant and r.deleted_revision = 9223372036854775807
+                                and r.expires_at > :expired
                                    and (r.object_type, r.relation, r.subject_type, r.subject_relation)
                                      > (k.object_type, k.relation, k.subject_type, k.subject_relation)
                                  order by r.object_type, r.relation, r.subject_type, r.subject_relation limit 1
@@ -365,6 +367,7 @@ public class RelationshipStore implements StoredShapes {
                         )
                         select""" + COLUMNS + "from kind r")
                 .param("tenant", tenant)
+                .param("expired", time(expired))
                 .query((rs, row) -> relationship(rs))
                 .list();
     }
