@@ -1,0 +1,21 @@
+#!/bin/sh
+# Checks a running stack from the outside.
+set -eu
+API=${API:-http://localhost:${WAYLEAVE_PORT:-8080}}
+KEY=${WAYLEAVE_ADMIN_KEY:-demo-admin-key-change-me-0123456789}
+call() { # method, path, body
+  curl -sS -X "$1" "$API$2" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' --data "$3"
+}
+expect() { # what, text, answer
+  case "$3" in *"$2"*) echo "ok   $1" ;; *) echo "FAIL $1: $3" >&2; exit 1 ;; esac
+}
+id=smoke-$(date +%s)
+expect "a request without a key is refused" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$API/v1/schema")"
+expect "a schema is accepted" '"version"' "$(call PUT /v1/schema \
+  '{"source":"type user {} type group { relation member: user | group#member } type document { relation viewer: user | group#member }"}')"
+expect "relationships are written" '"revision"' "$(call POST /v1/relationships/write \
+  "{\"changes\":[{\"operation\":\"TOUCH\",\"relationship\":\"document:$id#viewer@group:$id#member\"},{\"operation\":\"TOUCH\",\"relationship\":\"group:$id#member@user:anna\"}]}")"
+check="{\"resource\":\"document:$id\",\"relation\":\"viewer\",\"subject\":\"user:anna\"}"
+expect "a member of the group may view" '"allowed":true' "$(call POST /v1/check "$check")"
+call POST /v1/relationships/write "{\"changes\":[{\"operation\":\"DELETE\",\"relationship\":\"group:$id#member@user:anna\"}]}" > /dev/null
+expect "after leaving the group nothing is left" '"allowed":false' "$(call POST /v1/check "$check")"

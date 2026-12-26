@@ -1,0 +1,73 @@
+name: wayleave
+
+services:
+  # Not published on the host. Use `docker compose exec postgres psql -U postgres wayleave` to look inside.
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: wayleave
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${WAYLEAVE_DB_SUPERUSER_PASSWORD:-superuser-change-me}
+      WAYLEAVE_DB_OWNER_PASSWORD: ${WAYLEAVE_DB_OWNER_PASSWORD:-owner-change-me}
+      WAYLEAVE_DB_APP_PASSWORD: ${WAYLEAVE_DB_APP_PASSWORD:-app-change-me}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./scripts/db/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs the init script listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d wayleave"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Applies the migrations and exits. Only this container knows the password of the schema owner.
+  migrate:
+    image: wayleave-server
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    command: ["migrate"]
+    environment:
+      WAYLEAVE_DB_URL: jdbc:postgresql://postgres:5432/wayleave
+      WAYLEAVE_DB_OWNER: wayleave_owner
+      WAYLEAVE_DB_OWNER_PASSWORD: ${WAYLEAVE_DB_OWNER_PASSWORD:-owner-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Creates the tenant of the demo with a known key. Does nothing if it exists.
+  demo-tenant:
+    image: wayleave-server
+    command: ["create-tenant", "demo"]
+    environment:
+      WAYLEAVE_DB_URL: jdbc:postgresql://postgres:5432/wayleave
+      WAYLEAVE_DB_OWNER: wayleave_owner
+      WAYLEAVE_DB_OWNER_PASSWORD: ${WAYLEAVE_DB_OWNER_PASSWORD:-owner-change-me}
+      WAYLEAVE_ADMIN_KEY: ${WAYLEAVE_ADMIN_KEY:-demo-admin-key-change-me-0123456789}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  server:
+    image: wayleave-server
+    restart: unless-stopped
+    environment:
+      WAYLEAVE_DB_URL: jdbc:postgresql://postgres:5432/wayleave
+      WAYLEAVE_DB_USER: wayleave_app
+      WAYLEAVE_DB_PASSWORD: ${WAYLEAVE_DB_APP_PASSWORD:-app-change-me}
+      WAYLEAVE_DB_POOL_SIZE: ${WAYLEAVE_DB_POOL_SIZE:-20}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+    ports:
+      - "127.0.0.1:${WAYLEAVE_PORT:-8080}:8080"
+    depends_on:
+      demo-tenant:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health/readiness | grep -q UP"]
+      interval: 5s
+      timeout: 3s
+      start_period: 40s
+      retries: 20
+
+volumes:
+  pgdata:
