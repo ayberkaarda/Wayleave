@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
+import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,8 +25,11 @@ class RelationshipController {
     /** {@code token} names the state after the write. A check that carries it sees at least this state. */
     record Written(long revision, String token) {}
 
+    /** {@code expiresAt} is null if the relationship does not end by itself. */
+    record Item(Relationship relationship, @Nullable Instant expiresAt) {}
+
     /** {@code nextCursor} is null on the last page. */
-    record Page(List<Relationship> items, @Nullable String nextCursor) {}
+    record Page(List<Item> items, @Nullable String nextCursor) {}
 
     private final WriteService writes;
     private final RelationshipStore store;
@@ -59,7 +63,9 @@ class RelationshipController {
         List<RelationshipStore.Row> rows = store.list(caller.tenant(), filter, Cursor.parse(cursor), limit + 1);
         List<RelationshipStore.Row> page = rows.subList(0, Math.min(limit, rows.size()));
         return new Page(
-                page.stream().map(RelationshipStore.Row::relationship).toList(),
+                page.stream()
+                        .map(row -> new Item(row.relationship(), row.expiresAt()))
+                        .toList(),
                 rows.size() > limit ? page.getLast().place().toString() : null);
     }
 }

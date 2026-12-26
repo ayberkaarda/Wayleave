@@ -38,6 +38,8 @@ wayleave:
   history:
     retention: ${WAYLEAVE_HISTORY_RETENTION:1h}
     clean-up-interval: 1m
+    # Expired relationships grant nothing at once. This is only how soon they are deleted.
+    expiry-interval: 5s
 
 server:
   port: 8080

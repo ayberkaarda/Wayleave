@@ -49,7 +49,8 @@ class SecurityConfiguration {
                         .hasRole(Role.ADMIN.name())
                         .requestMatchers(HttpMethod.POST, "/v1/relationships/write")
                         .hasRole(Role.WRITER.name())
-                        .requestMatchers(HttpMethod.POST, "/v1/check", "/v1/expand")
+                        .requestMatchers(
+                                HttpMethod.POST, "/v1/check", "/v1/expand", "/v1/list-resources", "/v1/list-subjects")
                         .hasRole(Role.READER.name())
                         .requestMatchers(HttpMethod.GET, "/v1/**")
                         .hasRole(Role.READER.name())

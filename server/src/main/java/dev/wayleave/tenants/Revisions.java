@@ -1,5 +1,8 @@
 package dev.wayleave.tenants;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -8,6 +11,14 @@ import org.springframework.transaction.annotation.Transactional;
 /** Numbers the states of a tenant. */
 @Repository
 public class Revisions {
+
+    /** Columns of the current state of the tenant {@code t}. The clock of the database counts, there is only one. */
+    static final String STATE = """
+             t.revision, coalesce((select max(r.expires_at) from relationship r
+                                    where r.tenant_id = t.id and r.deleted_revision = 9223372036854775807
+                                      and r.expires_at <> 'infinity' and r.expires_at <= statement_timestamp()),
+                                  'epoch') as expired
+            """;
 
     private final JdbcClient jdbc;
 
@@ -28,13 +39,19 @@ public class Revisions {
                 .single();
     }
 
-    /** The last committed revision, read now. */
+    static State state(ResultSet rs) throws SQLException {
+        return new State(
+                rs.getLong("revision"),
+                rs.getObject("expired", OffsetDateTime.class).toInstant());
+    }
+
+    /** The last committed state, read now. */
     public Caller.Latest latest(long tenant) {
         long readAt = System.nanoTime();
         return new Caller.Latest(
-                jdbc.sql("select revision from tenant where id = :tenant")
+                jdbc.sql("select" + STATE + "from tenant t where t.id = :tenant")
                         .param("tenant", tenant)
-                        .query(Long.class)
+                        .query((rs, row) -> state(rs))
                         .single(),
                 readAt);
     }
