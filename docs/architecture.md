@@ -16,8 +16,9 @@ Wayleave answers one question for many applications: may this subject do this to
 |---|---|---|
 | `domain` | Schema language, relationships, evaluation with its limits | JDK only |
 | `server` | HTTP, SQL, tenants, caching | `domain` |
+| `client` | Library for Java applications, with Spring Security | Jackson |
 
-More follow when a phase needs them: the client library and the web console.
+The web console follows in the last phase.
 
 ## Data model
 
@@ -81,6 +82,14 @@ Limits apply to the relationships that are followed in a row, to the sets and ar
 
 A relationship can have an end. A state is therefore a revision together with the last moment at which something expired, and the end takes effect without a write. A few seconds later an ordinary write deletes the row. See [ADR-0008](adr/0008-expiry-is-a-part-of-the-state.md).
 
+## Changes as a stream
+
+`GET /v1/watch` sends every write of the tenant as one event, in order and without gaps. A listener that was away goes on from the last token it has seen. The events are read from the relationship rows themselves, there is no second log. See [ADR-0010](adr/0010-changes-are-read-from-the-rows.md).
+
+## Client library
+
+The `client` module checks, writes, lists and watches, and answers `hasPermission(...)` in Spring Security. Without an answer from the service nobody gets in, also where a rule is turned around. See [ADR-0011](adr/0011-a-client-library-that-fails-closed.md).
+
 ## Consistency and memory
 
 A check chooses which state may answer it, see [ADR-0006](adr/0006-consistency-is-chosen-per-question.md):
@@ -108,6 +117,9 @@ Every request carries an API key that belongs to exactly one tenant. The tenant 
 | A relationship ends while its "allowed" is in memory | The end makes a new state, and the old answer belongs to the old one |
 | A state is cleaned up while a check reads it | The check fails with `state_expired` |
 | A token of another tenant or of a lost write | Refused with `invalid_token` |
+| A listener of the stream dies | It goes on from its last token. An event that it had not finished comes again |
+| A listener is away for longer than old states are kept | 410 with `position_expired`, never a silent gap |
+| An application does not reach the service | The library throws, and Spring Security denies |
 | Two writers change the same relationship | One waits for the other, then sees its result |
 | The process dies during a write | Nothing of the batch is visible, and its revision is given out again |
 | A relationship refers to itself through others | The walk ends, access only if another path grants it |
