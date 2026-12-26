@@ -217,6 +217,30 @@ class ConsistencyTest {
         assertThat(client.allowed("document:a", "view", "user:anna")).isTrue();
     }
 
+    /** More old revisions than one step looks at, and newer ones that must stay. */
+    @Test
+    void cleaningUpCatchesUpAfterManyWrites() {
+        api.documents();
+        var superuser = new DriverManagerDataSource(Infrastructure.database().getJdbcUrl(), "postgres", "superuser");
+        JdbcClient admin = JdbcClient.create(superuser);
+        long tenant = admin.sql("select max(id) from tenant").query(Long.class).single();
+        // Writing them one by one would take long, so the triggers are left out.
+        admin.sql("""
+                        set session_replication_role = replica;
+                        insert into revision (tenant_id, revision, created_at)
+                        select %1$d, i, now() - case when i <= 12000 then interval '2 hours' else interval '1 minute' end
+                          from generate_series(2, 12100) i;
+                        update tenant set revision = 12100 where id = %1$d
+                        """.formatted(tenant)).update();
+        cleanUp.run(Duration.ofHours(1));
+        assertThat(admin.sql(
+                                "select min(revision) || '-' || max(revision) || ':' || count(*) from revision where tenant_id = ?")
+                        .param(tenant)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("12000-12100:101");
+    }
+
     @Test
     void cleaningUpKeepsWhatExistsAndForgetsTheRest() {
         Client client = api.documents();

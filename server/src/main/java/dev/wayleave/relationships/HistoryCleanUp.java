@@ -45,14 +45,11 @@ public class HistoryCleanUp {
      */
     public int run(Duration retention) {
         // First the horizon and then the rows: whoever finds the horizon unchanged after reading has missed nothing.
-        jdbc.sql("""
-                        insert into horizon (tenant_id, oldest_revision)
-                        select tenant_id, max(revision) from revision
-                         where created_at <= clock_timestamp() - cast(:seconds as double precision) * interval '1 second'
-                         group by tenant_id
-                        on conflict (tenant_id) do update set oldest_revision = excluded.oldest_revision
-                         where horizon.oldest_revision < excluded.oldest_revision
-                        """).param("seconds", retention.toMillis() / 1000.0).update();
+        for (long tenant : jdbc.sql("select id from tenant").query(Long.class).list()) {
+            while (moveHorizon(tenant, retention)) {
+                // There is more to forget than one step looks at.
+            }
+        }
         int relationships = inBatches("""
                 delete from relationship where ctid = any (array(
                     select r.ctid from horizon h
@@ -67,6 +64,27 @@ public class HistoryCleanUp {
                      limit :batch))
                 """);
         return relationships;
+    }
+
+    /** Looks only at the oldest revisions, so the time does not depend on how many must be kept. */
+    private boolean moveHorizon(long tenant, Duration retention) {
+        return jdbc.sql("""
+                        insert into horizon (tenant_id, oldest_revision)
+                        select :tenant, max(v.revision) from (
+                            select revision, created_at from revision
+                             where tenant_id = :tenant and revision >= coalesce(
+                                   (select oldest_revision from horizon where tenant_id = :tenant), 0)
+                             order by revision limit :batch) v
+                         where v.created_at <= clock_timestamp() - cast(:seconds as double precision) * interval '1 second'
+                        having max(v.revision) is not null
+                        on conflict (tenant_id) do update set oldest_revision = excluded.oldest_revision
+                         where horizon.oldest_revision < excluded.oldest_revision
+                        """)
+                        .param("tenant", tenant)
+                        .param("batch", BATCH)
+                        .param("seconds", retention.toMillis() / 1000.0)
+                        .update()
+                == 1;
     }
 
     /** Small transactions, so nobody waits for long and an interrupted run has not worked in vain. */
