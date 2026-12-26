@@ -2,7 +2,9 @@ package dev.wayleave.tenants;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -43,6 +45,24 @@ public class Revisions {
         return new State(
                 rs.getLong("revision"),
                 rs.getObject("expired", OffsetDateTime.class).toInstant());
+    }
+
+    /** A write and when it had its turn. */
+    public record Taken(long revision, Instant at) {}
+
+    /** The writes after a revision, oldest first. */
+    public List<Taken> after(long tenant, long revision, int most) {
+        return jdbc.sql("""
+                        select revision, created_at from revision
+                         where tenant_id = :tenant and revision > :revision order by revision limit :most
+                        """)
+                .param("tenant", tenant)
+                .param("revision", revision)
+                .param("most", most)
+                .query((rs, row) -> new Taken(
+                        rs.getLong("revision"),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant()))
+                .list();
     }
 
     /** The last committed state, read now. */

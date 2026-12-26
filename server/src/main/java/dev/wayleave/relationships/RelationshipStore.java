@@ -33,6 +33,13 @@ public class RelationshipStore implements StoredShapes {
             Relationship relationship,
             @Nullable Instant expiresAt) {}
 
+    /** What a write did to one relationship. */
+    public record Recorded(
+            long revision,
+            boolean created,
+            Relationship relationship,
+            @Nullable Instant expiresAt) {}
+
     private static final String COLUMNS =
             " r.created_revision, r.position, r.object_type, r.object_id, r.relation, r.subject_type, r.subject_id, r.subject_relation, r.expires_at ";
 
@@ -276,6 +283,29 @@ public class RelationshipStore implements StoredShapes {
                         new Cursor(rs.getLong("created_revision"), rs.getInt("position")),
                         relationship(rs),
                         expiresAt(rs)))
+                .list();
+    }
+
+    /**
+     * What the writes after {@code after} up to {@code last} did, in their order. Within a write deletions come first: a
+     * relationship that got another end is deleted and created. Complete only if {@code after} is still readable.
+     */
+    public List<Recorded> changes(long tenant, long after, long last) {
+        return jdbc.sql("""
+                        select * from (
+                            select created_revision as at, true as is_new, r.* from relationship r
+                             where tenant_id = :tenant and created_revision > :after and created_revision <= :last
+                            union all
+                            select deleted_revision as at, false as is_new, r.* from relationship r
+                             where tenant_id = :tenant and deleted_revision > :after and deleted_revision <= :last
+                               and deleted_revision <> 9223372036854775807) change
+                         order by at, is_new, created_revision, position
+                        """)
+                .param("tenant", tenant)
+                .param("after", after)
+                .param("last", last)
+                .query((rs, row) ->
+                        new Recorded(rs.getLong("at"), rs.getBoolean("is_new"), relationship(rs), expiresAt(rs)))
                 .list();
     }
 

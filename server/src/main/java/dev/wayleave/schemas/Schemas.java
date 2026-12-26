@@ -6,6 +6,8 @@ import dev.wayleave.domain.Schema;
 import dev.wayleave.domain.SchemaParser;
 import dev.wayleave.web.ApiException;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -80,6 +82,22 @@ public class Schemas {
                         rs.getLong("created_revision"),
                         rs.getObject("created_at", OffsetDateTime.class).toInstant()))
                 .optional();
+    }
+
+    /** Versions by the revision that put them in force, for the writes after {@code after} up to {@code last}. */
+    public Map<Long, Integer> versions(long tenant, long after, long last) {
+        Map<Long, Integer> versions = new HashMap<>();
+        jdbc.sql("""
+                        select created_revision, version from schema_version
+                         where tenant_id = :tenant and created_revision > :after and created_revision <= :last
+                        """)
+                .param("tenant", tenant)
+                .param("after", after)
+                .param("last", last)
+                .query(rs -> {
+                    versions.put(rs.getLong("created_revision"), rs.getInt("version"));
+                });
+        return versions;
     }
 
     void add(long tenant, int version, String source, long revision, String keyId) {
