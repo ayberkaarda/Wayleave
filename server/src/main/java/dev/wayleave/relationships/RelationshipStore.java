@@ -138,13 +138,22 @@ public class RelationshipStore implements StoredShapes {
 
             @Override
             public List<ObjectRef> singles(Collection<SubjectSet> sets, String type, int limit) {
-                return sets(" distinct on (r.subject_id)", IN_SETS + """
+                // Not sorted and with repetitions, so reading ends at the limit however large the sets are.
+                return sets(IN_SETS + """
                                    and r.subject_type = :subjectType and r.subject_relation = ''
-                                 order by r.subject_id limit :limit
+                                 limit :limit
                                 """, sets)
                         .param("subjectType", type)
                         .param("limit", limit)
                         .query((rs, row) -> new ObjectRef(rs.getString("subject_type"), rs.getString("subject_id")))
+                        .list();
+            }
+
+            @Override
+            public List<Relationship> of(Collection<SubjectSet> sets, int limit) {
+                return sets(IN_SETS + " limit :limit", sets)
+                        .param("limit", limit)
+                        .query((rs, row) -> relationship(rs))
                         .list();
             }
 
@@ -195,7 +204,8 @@ public class RelationshipStore implements StoredShapes {
     /** Whether it exists now. For writers, which hold the tenant. */
     boolean exists(long tenant, Relationship one) {
         return named(
-                                "select count(*) from relationship" + THIS_ONE + " and expires_at > clock_timestamp()",
+                                "select count(*) from relationship" + THIS_ONE
+                                        + " and expires_at > statement_timestamp()",
                                 tenant,
                                 one)
                         .query(Integer.class)
@@ -206,7 +216,7 @@ public class RelationshipStore implements StoredShapes {
     /** Makes room for a new row if the old one has expired or, if {@code always}, expires at another time. */
     void replace(long tenant, Relationship one, @Nullable Instant expiresAt, boolean always, long revision) {
         named("update relationship set deleted_revision = :revision" + THIS_ONE + """
-                 and (expires_at <= clock_timestamp() or (:always and expires_at <> :expiresAt))
+                 and (expires_at <= statement_timestamp() or (:always and expires_at <> :expiresAt))
                 """, tenant, one)
                 .param("revision", revision)
                 .param("always", always)
@@ -244,7 +254,7 @@ public class RelationshipStore implements StoredShapes {
         return jdbc.sql("select" + COLUMNS + """
                           from relationship r
                          where r.tenant_id = :tenant and r.deleted_revision = 9223372036854775807
-                           and r.expires_at > clock_timestamp()
+                           and r.expires_at > statement_timestamp()
                            and (r.created_revision, r.position) > (:afterRevision, :afterPosition)
                            and (:objectType = '' or r.object_type = :objectType)
                            and (:objectId = '' or r.object_id = :objectId)
@@ -274,14 +284,14 @@ public class RelationshipStore implements StoredShapes {
         dropExpired(tenant, revision, Integer.MAX_VALUE);
     }
 
-    /** Returns how many were deleted. */
+    /** Returns how many were deleted. The time is fixed for the statement, or the index on it could not be used. */
     int dropExpired(long tenant, long revision, int most) {
         return jdbc.sql("""
                         update relationship set deleted_revision = :revision
                          where tenant_id = :tenant and (created_revision, position) in (
                                select created_revision, position from relationship
                                 where tenant_id = :tenant and deleted_revision = 9223372036854775807
-                                  and expires_at <> 'infinity' and expires_at <= clock_timestamp()
+                                  and expires_at <> 'infinity' and expires_at <= statement_timestamp()
                                 order by expires_at limit :most)
                         """)
                 .param("tenant", tenant)
@@ -296,7 +306,7 @@ public class RelationshipStore implements StoredShapes {
                         select t.id from tenant t where exists (
                             select from relationship r
                              where r.tenant_id = t.id and r.deleted_revision = 9223372036854775807
-                               and r.expires_at <> 'infinity' and r.expires_at <= clock_timestamp())
+                               and r.expires_at <> 'infinity' and r.expires_at <= statement_timestamp())
                         """).query(Long.class).list();
     }
 

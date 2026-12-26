@@ -3,6 +3,7 @@ package dev.wayleave.relationships;
 import dev.wayleave.domain.Relationship;
 import dev.wayleave.tenants.Caller;
 import dev.wayleave.tenants.ConsistencyToken;
+import dev.wayleave.tenants.State;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -45,7 +46,7 @@ class RelationshipController {
                 caller.tenant(),
                 request.preconditions() == null ? List.of() : request.preconditions(),
                 request.changes());
-        return new Written(revision, ConsistencyToken.of(caller.tenant(), revision));
+        return new Written(revision, ConsistencyToken.of(caller.tenant(), State.written(revision)));
     }
 
     /** The relationships that exist now, oldest first. */

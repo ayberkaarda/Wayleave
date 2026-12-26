@@ -29,23 +29,30 @@ public class Expiry {
         this.transaction = transaction;
     }
 
+    /**
+     * Deletes everything that has expired, in writes that hold back others only for a moment. A tenant where this fails is
+     * tried again the next time and does not keep the others waiting.
+     */
     @Scheduled(
             fixedDelayString = "${wayleave.history.expiry-interval}",
             initialDelayString = "${wayleave.history.expiry-interval}")
-    void scheduled() {
+    public void run() {
         try {
-            run();
+            for (long tenant : store.withExpired()) {
+                run(tenant);
+            }
         } catch (DataAccessException | CannotCreateTransactionException e) {
-            LOG.warn("Could not delete expired relationships, will try again: {}", e.getMessage());
+            LOG.warn("Could not look for expired relationships, will try again: {}", e.getMessage());
         }
     }
 
-    /** Deletes everything that has expired, in writes that hold back others only for a moment. */
-    public void run() {
-        for (long tenant : store.withExpired()) {
+    private void run(long tenant) {
+        try {
             while (batch(tenant) == BATCH) {
                 // There is more.
             }
+        } catch (DataAccessException | CannotCreateTransactionException e) {
+            LOG.warn("Could not delete expired relationships of tenant {}, will try again: {}", tenant, e.getMessage());
         }
     }
 
