@@ -2,7 +2,12 @@ package dev.wayleave.web;
 
 import dev.wayleave.domain.LimitExceededException;
 import dev.wayleave.domain.SchemaException;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.binder.MeterBinder;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,22 +15,53 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionException;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Says what went wrong in the same words over HTTP and gRPC. */
 public final class Failures {
 
     private static final Logger LOG = LoggerFactory.getLogger(Failures.class);
 
+    private static final String FAILURES = "wayleave.failures";
+
     private Failures() {}
 
     public static ProblemDetail of(Exception failure) {
-        ProblemDetail problem = problem(failure);
+        return counted(problem(failure));
+    }
+
+    /** For filters, which answer before anything of Spring MVC is there. */
+    public static void write(
+            JsonMapper json, HttpServletResponse response, HttpStatus status, String code, String detail)
+            throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        json.writeValue(
+                response.getOutputStream(), counted(Problems.problem(status, code, status.getReasonPhrase(), detail)));
+    }
+
+    /** Each problem that a client gets passes through here once. */
+    static ProblemDetail counted(ProblemDetail problem) {
         // Spring Boot adds its registry to the global one, so nobody has to pass it through both APIs.
-        Metrics.counter("wayleave.failures", "code", code(problem)).increment();
+        Metrics.counter(FAILURES, "code", code(problem)).increment();
         return problem;
+    }
+
+    /** A counter that begins with its first failure hides it, because monitoring only sees what is added later. */
+    @Component
+    static class Zeros implements MeterBinder {
+
+        @Override
+        public void bindTo(MeterRegistry registry) {
+            for (String code : List.of("busy", "unavailable", "state_expired", "internal_error")) {
+                registry.counter(FAILURES, "code", code);
+            }
+        }
     }
 
     /** What clients can switch on. */

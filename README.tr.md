@@ -9,7 +9,7 @@
 
 <p align="center"><a href="README.md">English</a> | Türkçe</p>
 
-> **Geliştirme sürüyor.** 6 fazın dördü bitti: ilişkiler, hesaplanan izinleri olan şema dili, yanıtını açıklayan kontrol, tutarlılık belirteçleri, listeler, süresi dolan ilişkiler, değişiklik akışı, gRPC ve Java istemci kitaplığı. Beşinci fazdan şema değişikliği ön izlemesi ile denetim günlüğü, ayrıca ölçümler, izler ve izleme panosu hazır. Yük testleri ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
+> **Geliştirme sürüyor.** 6 fazın dördü bitti: ilişkiler, hesaplanan izinleri olan şema dili, yanıtını açıklayan kontrol, tutarlılık belirteçleri, listeler, süresi dolan ilişkiler, değişiklik akışı, gRPC ve Java istemci kitaplığı. Beşinci fazdan şema değişikliği ön izlemesi ile denetim günlüğü, ayrıca ölçümler, izler ve izleme panosu ve [ölçüm sonuçları](docs/benchmarks.md) hazır. Konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
 
 ## Hızlı başlangıç
 
@@ -109,7 +109,7 @@ grpcurl -plaintext -import-path api/src/main/proto -proto wayleave/v1/authorizat
 
 ## Belgeler
 
-[Mimari](docs/architecture.md), [işletim](docs/operations.md) ve [karar kayıtları](docs/adr) (İngilizce).
+[Mimari](docs/architecture.md), [işletim](docs/operations.md), [ölçümler](docs/benchmarks.md) ve [karar kayıtları](docs/adr) (İngilizce).
 
 ## Lisans
 

@@ -8,7 +8,7 @@ A check follows relationships through groups, parents and computed permissions. 
 
 ## Decision
 
-The service walks the graph, breadth first, with one or two indexed queries per level.
+The service walks the graph, breadth first, with a few indexed queries per level.
 
 - Exclusion and intersection do not fit into a recursive query, which can only add rows.
 - The service can stop at the first path that grants access, count what it reads, and fail exactly at a limit.
@@ -17,6 +17,6 @@ The service walks the graph, breadth first, with one or two indexed queries per 
 
 ## Consequences
 
-- A deep graph costs one round trip per level. Caching has to make up for it.
+- Reading level by level costs round trips for each level.
 - The queries of one check are separate statements, so they must read one fixed revision instead of relying on a database snapshot.
-- Both ways are to be measured on the same data in phase 5, and this record is to be updated with the numbers.
+- Measured on the same rows, reading level by level took 41.82 ms for 20 nested folders and a recursive query 0.63 ms. So [ADR-0015](0015-one-query-reads-what-a-check-needs.md) lets one query read the rows, which takes 1.17 ms with the rules in the service. See [the benchmarks](../benchmarks.md).

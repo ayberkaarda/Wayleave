@@ -73,7 +73,7 @@ A write is a batch of changes that happens as a whole or not at all, with option
 
 ## Evaluation
 
-The service walks the graph itself, one level at a time: one query finds out whether the subject is named directly by any set of the current level, another reads the sets that the level refers to. Sets that were seen before are skipped, so cycles end. A set counts once, however many relationships lead to it. See [ADR-0001](adr/0001-evaluate-in-the-service.md).
+One recursive query reads every relationship that can matter for the question, and the service walks that graph in memory. If that is too much, more than 100 objects with the relations asked about them, the walk asks the database one level at a time instead: one query finds out whether the subject is named directly by any set of the current level, another reads the sets that the level refers to. Sets that were seen before are skipped, so cycles end. A set counts once, however many relationships lead to it. See [ADR-0001](adr/0001-evaluate-in-the-service.md) and [ADR-0015](adr/0015-one-query-reads-what-a-check-needs.md).
 
 Permissions follow their rule: union, intersection, exclusion, and the same question about a related object. Circles in the relationships are fine, but no exclusion may depend on itself, see [ADR-0005](adr/0005-permissions-and-cycles.md).
 

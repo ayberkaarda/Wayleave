@@ -41,4 +41,18 @@ tasks.named<Test>("test") {
     systemProperty("spring.grpc.server.port", "0")
     // Each fork has its own database, so test classes cannot disturb each other.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 3)
+    useJUnitPlatform { excludeTags("benchmark") }
+}
+
+tasks.register<Test>("benchmark") {
+    description = "Compares checks in the service with recursive SQL. Takes a few minutes."
+    group = "verification"
+    val test = tasks.named<Test>("test").get()
+    testClassesDirs = test.testClassesDirs
+    classpath = test.classpath
+    systemProperty("spring.grpc.server.port", "0")
+    useJUnitPlatform { includeTags("benchmark") }
+    include("**/*Benchmark.class")
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
 }

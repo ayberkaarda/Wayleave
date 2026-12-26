@@ -22,7 +22,7 @@ After an incident the question is who gave this access and when. The answer must
 
 ## Consequences
 
-- Each change writes a second row with its indexes. On a development machine a write of 500 relationships took about 380 ms instead of 200 ms. Reading and checking cost the same as before.
+- Each change writes a second row with its indexes. [The benchmarks](../benchmarks.md) show what that costs. Checks do not read the log.
 - The log grows with every change and nothing deletes it. Whoever has to delete personal data has to do that as the superuser of the database.
 - The service names the key. Whoever takes over the service can name another one, but cannot change what is already there.
 - Changes from before this version are not in the log.

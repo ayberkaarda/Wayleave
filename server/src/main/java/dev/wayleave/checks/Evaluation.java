@@ -7,6 +7,7 @@ import dev.wayleave.domain.Check;
 import dev.wayleave.domain.Expand;
 import dev.wayleave.domain.Explanation;
 import dev.wayleave.domain.Place;
+import dev.wayleave.domain.Relationships;
 import dev.wayleave.domain.Schema;
 import dev.wayleave.domain.Subject;
 import dev.wayleave.domain.SubjectSet;
@@ -129,7 +130,10 @@ class Evaluation {
     private Explanation evaluate(Question question) {
         Schema schema = schemas.atCommitted(question.tenant(), question.state().revision());
         Found found = new Found(question);
-        Explanation answer = new Check(schema, store.at(question.tenant(), question.state()), properties.limits())
+        Explanation answer = new Check(
+                        schema,
+                        around(schema, question.tenant(), question.state(), question.set(), question.subject()),
+                        properties.limits())
                 .check(question.set(), question.subject(), found);
         requireComplete(question.tenant(), question.state());
         found.share();
@@ -141,9 +145,14 @@ class Evaluation {
      * can reach further than one check may, so two schemas could not be compared.
      */
     Explanation checkWith(Schema schema, long tenant, State state, SubjectSet set, Subject subject) {
-        Explanation answer = new Check(schema, store.at(tenant, state), properties.limits()).check(set, subject);
+        Explanation answer =
+                new Check(schema, around(schema, tenant, state, set, subject), properties.limits()).check(set, subject);
         requireComplete(tenant, state);
         return answer;
+    }
+
+    private Relationships around(Schema schema, long tenant, State state, SubjectSet set, Subject subject) {
+        return store.around(tenant, state, schema, set, subject, store.at(tenant, state));
     }
 
     SubjectTree expand(long tenant, State state, SubjectSet set) {

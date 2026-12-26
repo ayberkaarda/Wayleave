@@ -3,6 +3,7 @@ package dev.wayleave.relationships;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.util.function.IntConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -56,15 +57,14 @@ public class HistoryCleanUp {
                 // There is more to forget than one step looks at.
             }
         }
-        int relationships = inBatches("""
+        int relationships = inBatches(deleted::increment, """
                 delete from relationship where ctid = any (array(
                     select r.ctid from horizon h
                       join relationship r on r.tenant_id = h.tenant_id and r.deleted_revision <= h.oldest_revision
                        and r.deleted_revision <> 9223372036854775807
                      limit :batch for update of r skip locked))
                 """);
-        deleted.increment(relationships);
-        inBatches("""
+        inBatches(count -> {}, """
                 delete from revision where ctid = any (array(
                     select v.ctid from horizon h
                       join revision v on v.tenant_id = h.tenant_id and v.revision < h.oldest_revision
@@ -95,13 +95,14 @@ public class HistoryCleanUp {
     }
 
     /** Small transactions, so nobody waits for long and an interrupted run has not worked in vain. */
-    private int inBatches(String delete) {
+    private int inBatches(IntConsumer after, String delete) {
         int all = 0;
-        int deleted;
+        int count;
         do {
-            deleted = jdbc.sql(delete).param("batch", BATCH).update();
-            all += deleted;
-        } while (deleted == BATCH);
+            count = jdbc.sql(delete).param("batch", BATCH).update();
+            after.accept(count);
+            all += count;
+        } while (count == BATCH);
         return all;
     }
 }
