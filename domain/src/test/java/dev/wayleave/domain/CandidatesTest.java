@@ -2,10 +2,13 @@ package dev.wayleave.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import dev.wayleave.domain.Check.Limits;
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class CandidatesTest {
@@ -34,6 +37,46 @@ class CandidatesTest {
                 .hasSize(100);
         assertThatExceptionOfType(LimitExceededException.class)
                 .isThrownBy(() -> Candidates.subjects(GROUPS, full, new Limits(5, 99), group, "user"));
+    }
+
+    /** Every link leads to 60 permissions, each of them for 60 reasons. */
+    @Test
+    void theLimitStopsBeforeMemoryDoes() {
+        StringBuilder rule = new StringBuilder("r");
+        for (int i = 0; i < 60; i++) {
+            rule.append(" + up->q").append(i);
+        }
+        StringBuilder text = new StringBuilder("type user {} type node { relation up: node relation r: user ");
+        for (int i = 0; i < 60; i++) {
+            text.append("permission q").append(i).append(" = ").append(rule).append(' ');
+        }
+        Schema schema = SchemaParser.parse(text + "}");
+        InMemory state = new InMemory(Stream.concat(
+                        Stream.of(Relationship.parse("node:root#r@user:anna")),
+                        IntStream.range(0, 10_000).mapToObj(i -> Relationship.parse("node:n" + i + "#up@node:root")))
+                .toList());
+        assertTimeoutPreemptively(
+                Duration.ofSeconds(5),
+                () -> assertThatExceptionOfType(LimitExceededException.class)
+                        .isThrownBy(() -> Candidates.resources(
+                                schema,
+                                state,
+                                new Limits(25, 10_000),
+                                new Place("node", "q0"),
+                                Subject.parse("user:anna"))));
+    }
+
+    /** Names for the same thing are not more candidates. */
+    @Test
+    void onlyCandidatesCountTowardsTheirLimit() {
+        Schema schema = SchemaParser.parse(
+                "type user {} type a { relation owner: user permission edit = owner permission view = edit }");
+        InMemory state = new InMemory(IntStream.range(0, 100)
+                .mapToObj(i -> Relationship.parse("a:o" + i + "#owner@user:anna"))
+                .toList());
+        assertThat(Candidates.resources(
+                        schema, state, new Limits(5, 100), new Place("a", "view"), Subject.parse("user:anna")))
+                .hasSize(100);
     }
 
     @Test

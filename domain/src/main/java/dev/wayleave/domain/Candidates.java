@@ -28,18 +28,25 @@ import java.util.function.Consumer;
  */
 public final class Candidates {
 
+    /** Sets and relationships that may be read for each candidate that may be found. */
+    private static final int WORK = 10;
+
     private final Schema schema;
     private final Relationships relationships;
     private final Limits limits;
 
     private final Set<SubjectSet> seen = new HashSet<>();
     private final NavigableSet<String> found = new TreeSet<>();
+    private final Deque<SubjectSet> reached = new ArrayDeque<>();
+    private final int most;
     private int depth;
+    private int read;
 
     private Candidates(Schema schema, Relationships relationships, Limits limits) {
         this.schema = schema;
         this.relationships = relationships;
         this.limits = limits;
+        this.most = (int) Math.min((long) WORK * limits.sets(), Integer.MAX_VALUE - 1);
     }
 
     /**
@@ -67,91 +74,83 @@ public final class Candidates {
     /** From the sets that name the subject to the sets that contain those, up to the wanted place. */
     private NavigableSet<String> backwards(Place wanted, Subject subject) {
         Routes routes = new Routes(schema, wanted);
-        Deque<SubjectSet> reached = new ArrayDeque<>();
-        subject.set().filter(set -> routes.places.contains(Place.of(set))).ifPresent(reached::add);
+        subject.set().filter(set -> routes.places.contains(Place.of(set))).ifPresent(this::reach);
         // The last level only finds out that nothing follows, so there is one more than relationships in a row.
-        int most = limits.depth() + 1;
-        nextLevel(most);
-        named(routes.relations, List.of(subject)).forEach(one -> reached.add(one.resource()));
-        List<SubjectSet> level = spread(reached, routes, wanted);
+        int levels = limits.depth() + 1;
+        nextLevel(levels);
+        named(routes.relations, List.of(subject)).forEach(one -> reach(one.resource()));
+        List<SubjectSet> level = spread(routes, wanted);
         while (!level.isEmpty()) {
-            nextLevel(most);
-            List<Subject> everybody = new ArrayList<>();
-            Set<Subject> parents = new LinkedHashSet<>();
-            Set<Place> arrows = new HashSet<>();
-            for (SubjectSet set : level) {
-                everybody.add(new Subject.Everybody(set));
-                for (Route route : routes.arrows.getOrDefault(set.relation(), List.of())) {
-                    parents.add(new Subject.One(set.object()));
-                    arrows.add(new Place(route.permission().type(), route.relation()));
-                }
-            }
-            named(routes.relations, everybody).forEach(one -> reached.add(one.resource()));
-            if (!parents.isEmpty()) {
-                Map<ObjectRef, List<SubjectSet>> byObject = new HashMap<>();
-                level.forEach(set -> byObject.computeIfAbsent(set.object(), one -> new ArrayList<>())
-                        .add(set));
-                for (Relationship link : named(arrows, parents)) {
-                    for (SubjectSet set : byObject.get(link.subject().object())) {
-                        for (Route route : routes.arrows.getOrDefault(set.relation(), List.of())) {
-                            if (new Place(route.permission().type(), route.relation())
-                                    .equals(Place.of(link.resource()))) {
-                                reached.add(new SubjectSet(
-                                        link.resource().object(),
-                                        route.permission().member()));
-                            }
-                        }
-                    }
-                }
-            }
-            level = spread(reached, routes, wanted);
+            nextLevel(levels);
+            named(
+                            routes.relations,
+                            level.stream()
+                                    .filter(set -> routes.accepted.contains(Place.of(set)))
+                                    .<Subject>map(Subject.Everybody::new)
+                                    .toList())
+                    .forEach(one -> reach(one.resource()));
+            followArrows(level, routes);
+            level = spread(routes, wanted);
         }
         return found;
     }
 
+    /** What a parent has leads to the permissions of the objects that name it. */
+    private void followArrows(List<SubjectSet> level, Routes routes) {
+        Map<Subject, Map<Place, Set<String>>> parents = new HashMap<>();
+        Set<Place> relations = new HashSet<>();
+        for (SubjectSet set : level) {
+            for (Route route : routes.arrows.getOrDefault(set.relation(), List.of())) {
+                Place relation = new Place(route.permission().type(), route.relation());
+                relations.add(relation);
+                parents.computeIfAbsent(new Subject.One(set.object()), one -> new HashMap<>())
+                        .computeIfAbsent(relation, one -> new HashSet<>())
+                        .add(route.permission().member());
+            }
+        }
+        for (Relationship link : named(relations, parents.keySet())) {
+            for (String permission : parents.get(link.subject()).getOrDefault(Place.of(link.resource()), Set.of())) {
+                reach(new SubjectSet(link.resource().object(), permission));
+            }
+        }
+    }
+
     /** Adds the permissions that follow on the same object, and returns the sets that were not seen before. */
-    private List<SubjectSet> spread(Deque<SubjectSet> reached, Routes routes, Place wanted) {
+    private List<SubjectSet> spread(Routes routes, Place wanted) {
         List<SubjectSet> fresh = new ArrayList<>();
         while (!reached.isEmpty()) {
             SubjectSet set = reached.remove();
-            if (!see(set)) {
-                continue;
-            }
             fresh.add(set);
             if (Place.of(set).equals(wanted)) {
-                found.add(set.object().id());
+                find(set.object());
             }
             for (String permission : routes.names.getOrDefault(Place.of(set), List.of())) {
-                reached.add(new SubjectSet(set.object(), permission));
+                reach(new SubjectSet(set.object(), permission));
             }
         }
         return fresh;
     }
 
     private List<Relationship> named(Collection<Place> relations, Collection<Subject> subjects) {
-        if (relations.isEmpty()) {
-            return List.of();
-        }
-        return complete(relationships.of(relations, subjects, limits.sets() + 1));
+        return relations.isEmpty() || subjects.isEmpty()
+                ? List.of()
+                : counted(relationships.of(relations, subjects, most - read + 1));
     }
 
     /** From the resource to everything in it. */
     private NavigableSet<String> forwards(SubjectSet resource, String type) {
-        Deque<SubjectSet> reached = new ArrayDeque<>(List.of(resource));
+        reach(resource);
         while (true) {
             List<SubjectSet> level = new ArrayList<>();
             Map<SubjectSet, Set<String>> arrows = new HashMap<>();
             while (!reached.isEmpty()) {
                 SubjectSet set = reached.remove();
-                if (!see(set)) {
-                    continue;
-                }
                 switch (schema.member(set)) {
                     case Relation ignored -> level.add(set);
                     case Permission(Expression rule) ->
                         leaves(
                                 rule,
-                                name -> reached.add(new SubjectSet(set.object(), name.name())),
+                                name -> reach(new SubjectSet(set.object(), name.name())),
                                 arrow -> arrows.computeIfAbsent(
                                                 new SubjectSet(set.object(), arrow.relation()), one -> new HashSet<>())
                                         .add(arrow.target()));
@@ -162,40 +161,48 @@ public final class Candidates {
             }
             nextLevel(limits.depth());
             if (!level.isEmpty()) {
-                complete(relationships.singles(level, type, limits.sets() + 1)).forEach(one -> found.add(one.id()));
-                complete(relationships.toSets(level, limits.sets() + 1))
-                        .forEach(link -> reached.add(link.subject().set().orElseThrow()));
+                counted(relationships.singles(level, type, most - read + 1)).forEach(this::find);
+                counted(relationships.toSets(level, most - read + 1))
+                        .forEach(link -> reach(link.subject().set().orElseThrow()));
             }
-            arrows.forEach((parents, targets) -> complete(relationships.of(parents, limits.sets() + 1))
-                    .forEach(link -> targets.forEach(
-                            target -> reached.add(new SubjectSet(link.subject().object(), target)))));
-            if (found.size() > limits.sets()) {
-                throw new LimitExceededException("candidates", limits.sets());
+            if (!arrows.isEmpty()) {
+                for (Relationship link : counted(relationships.of(arrows.keySet(), most - read + 1))) {
+                    for (String target : arrows.get(link.resource())) {
+                        reach(new SubjectSet(link.subject().object(), target));
+                    }
+                }
             }
         }
     }
 
-    private boolean see(SubjectSet set) {
-        if (!seen.add(set)) {
-            return false;
+    private void find(ObjectRef candidate) {
+        if (found.add(candidate.id()) && found.size() > limits.sets()) {
+            throw new LimitExceededException("candidates", limits.sets());
         }
-        if (seen.size() > limits.sets()) {
-            throw new LimitExceededException("sets", limits.sets());
+    }
+
+    /** Remembers a set for the next step, once. Counting happens here, before anything can pile up. */
+    private void reach(SubjectSet set) {
+        if (seen.add(set)) {
+            if (seen.size() > most) {
+                throw new LimitExceededException("sets", most);
+            }
+            reached.add(set);
         }
-        return true;
     }
 
     /** Counts one more relationship in a row. */
-    private void nextLevel(int most) {
-        if (++depth > most) {
+    private void nextLevel(int levels) {
+        if (++depth > levels) {
             throw new LimitExceededException("relationships in a row", limits.depth());
         }
     }
 
     /** One more than allowed was asked for, so a full result shows that something is missing. */
-    private <T> List<T> complete(List<T> rows) {
-        if (rows.size() > limits.sets()) {
-            throw new LimitExceededException("relationships", limits.sets());
+    private <T> List<T> counted(List<T> rows) {
+        read += rows.size();
+        if (read > most) {
+            throw new LimitExceededException("relationships", most);
         }
         return rows;
     }
@@ -224,6 +231,8 @@ public final class Candidates {
         final Set<Place> places = new LinkedHashSet<>();
         /** Those of them that are stored. */
         final Set<Place> relations = new LinkedHashSet<>();
+        /** Those that one of the relations accepts as a subject. */
+        final Set<Place> accepted = new HashSet<>();
         /** From a place to the permissions of the same object that follow from it. */
         final Map<Place, List<String>> names = new HashMap<>();
         /** From the target of an arrow to where it leads. */
@@ -240,8 +249,11 @@ public final class Candidates {
                     case Relation relation -> {
                         relations.add(place);
                         relation.accepted()
-                                .forEach(one ->
-                                        one.member().ifPresent(member -> open.add(new Place(one.type(), member))));
+                                .forEach(one -> one.member().ifPresent(member -> {
+                                    Place inner = new Place(one.type(), member);
+                                    accepted.add(inner);
+                                    open.add(inner);
+                                }));
                     }
                     case Permission(Expression rule) ->
                         leaves(

@@ -57,4 +57,12 @@ record InMemory(List<Relationship> all) implements Relationships {
                 .limit(limit)
                 .toList();
     }
+
+    @Override
+    public List<Relationship> of(Collection<SubjectSet> sets, int limit) {
+        return all.stream()
+                .filter(one -> sets.contains(one.resource()))
+                .limit(limit)
+                .toList();
+    }
 }
