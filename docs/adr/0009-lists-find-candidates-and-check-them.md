@@ -10,9 +10,9 @@ Status: accepted
 
 - **Relationships are followed from the known end.** For resources from the subject towards the sets that contain it, for subjects from the resource inwards. This finds everything that might be in the list.
 - **Exclusions and intersections are ignored on the way** and each candidate is checked afterwards. The schema shows which permissions have neither, directly or through others. For those the candidates are the answer.
-- **A list that cannot be complete is an error**, like a check. More than 10,000 candidates give `limit_exceeded`.
-- **All pages show the state of the first one.** The cursor names it. When that state has been cleaned up, after an hour, the next page fails with `cursor_expired`, because a mix of two states could miss something.
-- **A page may be shorter than asked for.** It checks at most 1,000 candidates. Only a missing `nextCursor` marks the end.
+- **A list that cannot be complete is an error**, like a check. More than 10,000 candidates, or ten times as many sets and relationships on the way, give `limit_exceeded`.
+- **All pages show the state of the first one.** The cursor names it and is signed together with the question. Used for another question it would leave out the beginning of the list, so it is refused. When that state has been cleaned up, after an hour, the next page fails with `cursor_expired`, because a mix of two states could miss something.
+- **A page may be shorter than asked for.** It checks at most 1,000 candidates and starts no further check after two seconds. Only a missing `nextCursor` marks the end.
 
 ## How this is tested
 

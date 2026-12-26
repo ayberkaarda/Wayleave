@@ -20,5 +20,6 @@ A relationship can end by itself, for example access for a week. Answers are kep
 
 ## Consequences
 
-- `MINIMIZE_LATENCY` and `AT_LEAST` use a shared state that can be five seconds old. For them, an end can take effect that much later.
+- The token of an answer names the moment too. A check with it never goes back to before an end that the answer already knew.
+- `MINIMIZE_LATENCY` and `AT_LEAST` use a shared state that can be five seconds old. For them, an end that the token does not know can take effect that much later.
 - A ban can expire too. Then access comes back at that time, as it was asked for.
