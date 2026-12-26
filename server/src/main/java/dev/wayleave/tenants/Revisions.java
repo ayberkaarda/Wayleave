@@ -22,6 +22,9 @@ public class Revisions {
                                   'epoch') as expired
             """;
 
+    /** The service itself, when it deletes what has expired. */
+    public static final String EXPIRY = "expiry";
+
     private final JdbcClient jdbc;
 
     Revisions(JdbcClient jdbc) {
@@ -79,12 +82,18 @@ public class Revisions {
     /**
      * Takes the next revision and holds back all other writers of the tenant until the transaction ends, so revisions
      * become visible in their order. Must come before anything else that the write reads.
+     *
+     * @param actor who writes, for the audit log: the ID of a key or {@link #EXPIRY}
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public long next(long tenant) {
-        long revision = jdbc.sql("update tenant set revision = revision + 1 where id = :tenant returning revision")
+    public long next(long tenant, String actor) {
+        long revision = jdbc.sql("""
+                        update tenant set revision = revision + 1 where id = :tenant
+                        returning revision, set_config('wayleave.actor', :actor, true)
+                        """)
                 .param("tenant", tenant)
-                .query(Long.class)
+                .param("actor", actor)
+                .query((rs, row) -> rs.getLong("revision"))
                 .single();
         jdbc.sql("insert into revision (tenant_id, revision) values (:tenant, :revision)")
                 .param("tenant", tenant)

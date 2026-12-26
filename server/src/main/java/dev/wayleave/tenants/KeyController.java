@@ -44,7 +44,8 @@ class KeyController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     CreatedKey create(@AuthenticationPrincipal Caller caller, @Valid @RequestBody CreateKey request) {
-        NewKey key = service.create(caller.tenant(), request.name().strip(), request.role());
+        NewKey key =
+                service.create(caller.tenant(), caller.keyId(), request.name().strip(), request.role());
         return new CreatedKey(key.id(), request.name().strip(), request.role(), key.secret());
     }
 
@@ -57,6 +58,6 @@ class KeyController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void revoke(@AuthenticationPrincipal Caller caller, @PathVariable String id) {
-        service.revoke(caller.tenant(), id);
+        service.revoke(caller.tenant(), caller.keyId(), id);
     }
 }

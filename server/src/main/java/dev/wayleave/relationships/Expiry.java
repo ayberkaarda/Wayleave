@@ -58,7 +58,7 @@ public class Expiry {
 
     private int batch(long tenant) {
         Integer deleted = transaction.execute(status -> {
-            int count = store.dropExpired(tenant, revisions.next(tenant), BATCH);
+            int count = store.dropExpired(tenant, revisions.next(tenant, Revisions.EXPIRY), BATCH);
             if (count == 0) {
                 // Another instance was faster. No revision without a change.
                 status.setRollbackOnly();

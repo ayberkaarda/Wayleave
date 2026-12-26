@@ -44,6 +44,7 @@ class RelationshipController {
     Written write(@AuthenticationPrincipal Caller caller, @Valid @RequestBody WriteRequest request) {
         long revision = writes.write(
                 caller.tenant(),
+                caller.keyId(),
                 request.preconditions() == null ? List.of() : request.preconditions(),
                 request.changes());
         return new Written(revision, ConsistencyToken.of(caller.tenant(), State.written(revision)));

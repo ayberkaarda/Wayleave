@@ -60,12 +60,17 @@ public class ApiKeys {
                 .update();
     }
 
-    /** Makes changes of the keys of a tenant wait for each other until the transaction ends. */
+    /**
+     * Makes changes of the keys of a tenant wait for each other until the transaction ends.
+     *
+     * @param actor who makes them, for the audit log
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void lock(long tenant) {
-        jdbc.sql("select id from tenant where id = :tenant for update")
+    public void lock(long tenant, String actor) {
+        jdbc.sql("select set_config('wayleave.actor', :actor, true) from tenant where id = :tenant for update")
                 .param("tenant", tenant)
-                .query(Long.class)
+                .param("actor", actor)
+                .query(String.class)
                 .single();
     }
 
