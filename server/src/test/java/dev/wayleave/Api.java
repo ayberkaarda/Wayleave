@@ -1,5 +1,6 @@
 package dev.wayleave;
 
+import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -92,7 +93,7 @@ public class Api {
         }
 
         public Response send(HttpMethod method, String path, Object body) {
-            MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method, path);
+            MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method, URI.create(path));
             if (!secret.isEmpty()) {
                 request.header("Authorization", "Bearer " + secret);
             }

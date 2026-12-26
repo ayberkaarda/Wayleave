@@ -39,6 +39,7 @@ final class Migration {
                                          on conflict (name) do nothing returning id)
                         insert into api_key (id, tenant_id, name, role, hash)
                         select :id, id, 'first key', 'ADMIN', :hash from created
+                         where set_config('wayleave.actor', 'operator', true) <> ''
                         """)
                 .param("name", name)
                 .param("id", key.id())

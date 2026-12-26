@@ -30,9 +30,13 @@ public class WriteService {
         this.store = store;
     }
 
-    /** Applies the changes and returns the revision at which they are visible. */
+    /**
+     * Applies the changes and returns the revision at which they are visible.
+     *
+     * @param actor the ID of the key, for the audit log
+     */
     @Transactional
-    public long write(long tenant, List<Precondition> preconditions, List<Change> changes) {
+    public long write(long tenant, String actor, List<Precondition> preconditions, List<Change> changes) {
         Set<Relationship> seen = new HashSet<>();
         for (Change change : changes) {
             if (!seen.add(change.relationship())) {
@@ -40,7 +44,7 @@ public class WriteService {
                         HttpStatus.BAD_REQUEST, "duplicate_change", change.relationship() + " is changed twice.");
             }
         }
-        long revision = revisions.next(tenant);
+        long revision = revisions.next(tenant, actor);
         Schema schema = schemas.at(tenant, revision);
         // Also for what is deleted or expected: a name that the schema does not know is a mistake and not a "no".
         Stream.concat(

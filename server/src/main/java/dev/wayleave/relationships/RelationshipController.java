@@ -44,6 +44,7 @@ class RelationshipController {
     Written write(@AuthenticationPrincipal Caller caller, @Valid @RequestBody WriteRequest request) {
         long revision = writes.write(
                 caller.tenant(),
+                caller.keyId(),
                 request.preconditions() == null ? List.of() : request.preconditions(),
                 request.changes());
         return new Written(revision, ConsistencyToken.of(caller.tenant(), State.written(revision)));
@@ -53,11 +54,11 @@ class RelationshipController {
     @GetMapping
     Page list(
             @AuthenticationPrincipal Caller caller,
-            @RequestParam(defaultValue = "") String objectType,
-            @RequestParam(defaultValue = "") String objectId,
-            @RequestParam(defaultValue = "") String relation,
-            @RequestParam(defaultValue = "") String subjectType,
-            @RequestParam(defaultValue = "") String subjectId,
+            @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String objectType,
+            @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String objectId,
+            @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String relation,
+            @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String subjectType,
+            @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String subjectId,
             @RequestParam(defaultValue = "0-0") @Pattern(regexp = Cursor.FORMAT) String cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
         Filter filter = new Filter(objectType, objectId, relation, subjectType, subjectId);

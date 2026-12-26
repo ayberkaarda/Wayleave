@@ -105,7 +105,7 @@ class AuthorizationService extends AuthorizationImplBase {
     public void write(WriteRequest request, StreamObserver<WriteResponse> observer) {
         answer(observer, caller -> {
             var write = valid(() -> Translation.write(request));
-            long revision = writes.write(caller.tenant(), write.preconditions(), write.changes());
+            long revision = writes.write(caller.tenant(), caller.keyId(), write.preconditions(), write.changes());
             return WriteResponse.newBuilder()
                     .setToken(ConsistencyToken.of(caller.tenant(), State.written(revision)))
                     .build();

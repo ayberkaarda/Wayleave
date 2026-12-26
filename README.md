@@ -9,7 +9,7 @@
 
 <p align="center">English | <a href="README.tr.md">Türkçe</a></p>
 
-> **Work in progress.** Phase 4 of 6 is done: relationships, a schema language with computed permissions, checks that explain their answer, consistency tokens, lists, relationships that expire, a stream of changes, gRPC and a Java client library. A preview for schema changes, an audit log, measurements and the console follow. See the [plan](docs/architecture.md#phases).
+> **Work in progress.** Phase 4 of 6 is done: relationships, a schema language with computed permissions, checks that explain their answer, consistency tokens, lists, relationships that expire, a stream of changes, gRPC and a Java client library. Of phase 5, the preview for schema changes and the audit log are there. Measurements, dashboards and the console follow. See the [plan](docs/architecture.md#phases).
 
 ## Quick start
 

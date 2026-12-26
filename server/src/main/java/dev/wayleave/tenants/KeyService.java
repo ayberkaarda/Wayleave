@@ -20,8 +20,8 @@ class KeyService {
 
     /** Creates a key, as long as the tenant does not have too many. */
     @Transactional
-    public NewKey create(long tenant, String name, Role role) {
-        keys.lock(tenant);
+    public NewKey create(long tenant, String actor, String name, Role role) {
+        keys.lock(tenant, actor);
         if (keys.list(tenant).size() >= MAX_KEYS) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -35,8 +35,8 @@ class KeyService {
 
     /** Revokes a key, but never the last one that could create another. */
     @Transactional
-    public void revoke(long tenant, String id) {
-        keys.lock(tenant);
+    public void revoke(long tenant, String actor, String id) {
+        keys.lock(tenant, actor);
         List<KeyView> working = keys.list(tenant);
         KeyView revoked = working.stream()
                 .filter(key -> key.id().equals(id))

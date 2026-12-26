@@ -51,6 +51,10 @@ class SecurityConfiguration {
                         .hasRole(Role.ADMIN.name())
                         .requestMatchers(HttpMethod.PUT, "/v1/schema")
                         .hasRole(Role.ADMIN.name())
+                        .requestMatchers(HttpMethod.POST, "/v1/schema/preview")
+                        .hasRole(Role.ADMIN.name())
+                        .requestMatchers("/v1/audit", "/v1/schema/versions")
+                        .hasRole(Role.ADMIN.name())
                         .requestMatchers(HttpMethod.POST, "/v1/relationships/write")
                         .hasRole(Role.WRITER.name())
                         .requestMatchers(
