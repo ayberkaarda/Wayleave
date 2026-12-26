@@ -4,6 +4,8 @@ import dev.wayleave.domain.ObjectRef;
 import dev.wayleave.domain.Place;
 import dev.wayleave.domain.Relationship;
 import dev.wayleave.domain.Relationships;
+import dev.wayleave.domain.Schema;
+import dev.wayleave.domain.Step;
 import dev.wayleave.domain.Subject;
 import dev.wayleave.domain.SubjectSet;
 import dev.wayleave.schemas.StoredShapes;
@@ -16,8 +18,10 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -51,6 +55,72 @@ public class RelationshipStore implements StoredShapes {
              where tenant_id = :tenant and object_type = :objectType and object_id = :objectId and relation = :relation
                and subject_type = :subjectType and subject_id = :subjectId and subject_relation = :subjectRelation
                and deleted_revision >= 9223372036854775807
+            """;
+
+    /** More than this is read level by level, which reads many sets at once and ends as soon as there is an answer. */
+    private static final int MOST_AROUND = 100;
+
+    private static final int MOST_ROWS_AROUND = 5 * MOST_AROUND;
+
+    /**
+     * First what can be reached, then what is stored about it. Skips the second part if the first is too much. {@code offset 0} makes the
+     * planner look up each object through an index, whatever it believes about their number.
+     */
+    private static final String AROUND = """
+            with recursive step (type, member, relation, target) as materialized (
+                select * from unnest(cast(:fromTypes as text[]), cast(:fromMembers as text[]),
+                                     cast(:relations as text[]), cast(:targets as text[]))
+            ), reached (type, id, member) as (
+                select cast(:startType as text) collate "C", cast(:startId as text) collate "C",
+                       cast(:startMember as text) collate "C"
+                union
+                select next.type, next.id, next.member
+                  from reached o join step s on s.type = o.type and s.member = o.member
+                 cross join lateral (
+                    (select r.subject_type, r.subject_id, r.subject_relation from relationship r
+                      where s.target = '' and r.tenant_id = :tenant and r.object_type = o.type and r.object_id = o.id
+                        and r.relation = s.relation and r.subject_relation <> ''
+                        and r.created_revision <= :revision and r.deleted_revision > :revision
+                        and r.expires_at > :expired)
+                    union all
+                    (select r.subject_type, r.subject_id, s.target from relationship r
+                      where s.target <> '' and r.tenant_id = :tenant and r.object_type = o.type and r.object_id = o.id
+                        and r.relation = s.relation
+                        and r.created_revision <= :revision and r.deleted_revision > :revision
+                        and r.expires_at > :expired)
+                    offset 0
+                  ) next (type, id, member)
+            ), near as materialized (select * from reached limit :most)
+            select 'REACHED' as kind, 0 as created_revision, 0 as position, o.type as object_type, o.id as object_id,
+                   o.member as relation, '' as subject_type, '' as subject_id, '' as subject_relation,
+                   timestamptz 'infinity' as expires_at
+              from near o
+            union all
+            (select stored.*
+               from near o join step s on s.type = o.type and s.member = o.member
+              cross join lateral (
+                 (select 'SET',""" + COLUMNS + """
+                    from relationship r
+                   where s.target = '' and r.tenant_id = :tenant and r.object_type = o.type and r.object_id = o.id
+                     and r.relation = s.relation and r.subject_relation <> ''
+                     and r.created_revision <= :revision and r.deleted_revision > :revision and r.expires_at > :expired)
+                 union all
+                 (select 'NAMING',""" + COLUMNS + """
+                    from relationship r
+                   where s.target = '' and r.tenant_id = :tenant and r.object_type = o.type and r.object_id = o.id
+                     and r.relation = s.relation and r.subject_type = :subjectType and r.subject_id = :subjectId
+                     and r.subject_relation = :subjectRelation
+                     and r.created_revision <= :revision and r.deleted_revision > :revision and r.expires_at > :expired)
+                 union all
+                 (select 'ANY',""" + COLUMNS + """
+                    from relationship r
+                   where s.target <> '' and r.tenant_id = :tenant and r.object_type = o.type and r.object_id = o.id
+                     and r.relation = s.relation
+                     and r.created_revision <= :revision and r.deleted_revision > :revision and r.expires_at > :expired)
+                 offset 0
+               ) stored
+              where (select count(*) from near) < :most
+              limit 5 * :most)
             """;
 
     private static final String IN_SETS = """
@@ -189,6 +259,71 @@ public class RelationshipStore implements StoredShapes {
                         .param("relations", column(sets, SubjectSet::relation));
             }
         };
+    }
+
+    /**
+     * Reads everything that a check can need with one query, instead of one or more for each step (docs/adr/0015). What is
+     * too large for that is left to {@code database}.
+     *
+     * @param database what {@link #at} returns for the same state
+     */
+    public Relationships around(
+            long tenant, State state, Schema schema, SubjectSet start, Subject subject, Relationships database) {
+        List<Step> steps =
+                schema.steps(new Place(start.object().type(), start.relation())).orElse(List.of());
+        if (steps.isEmpty()) {
+            return database;
+        }
+        Map<Place, List<Step>> byPlace = steps.stream().collect(Collectors.groupingBy(Step::from));
+        Surroundings known = new Surroundings(subject, database);
+        List<Boolean> rows = subject(
+                        jdbc.sql(AROUND)
+                                .param("startType", start.object().type())
+                                .param("startId", start.object().id())
+                                .param("startMember", start.relation())
+                                .param(
+                                        "fromTypes",
+                                        column(steps, step -> step.from().type()))
+                                .param(
+                                        "fromMembers",
+                                        column(steps, step -> step.from().member()))
+                                .param("relations", column(steps, Step::relation))
+                                .param(
+                                        "targets",
+                                        column(steps, step -> step.target().orElse("")))
+                                .param("tenant", tenant)
+                                .param("revision", state.revision())
+                                .param("expired", time(state.expired()))
+                                .param("most", MOST_AROUND + 1),
+                        subject)
+                .query((rs, row) -> {
+                    String kind = rs.getString("kind");
+                    if (kind.equals("REACHED")) {
+                        ObjectRef object = new ObjectRef(rs.getString("object_type"), rs.getString("object_id"));
+                        for (Step step :
+                                byPlace.getOrDefault(new Place(object.type(), rs.getString("relation")), List.of())) {
+                            SubjectSet read = new SubjectSet(object, step.relation());
+                            if (step.target().isPresent()) {
+                                known.knowsAll(read);
+                            } else {
+                                known.knowsSets(read);
+                            }
+                        }
+                        return true;
+                    }
+                    Relationship one = relationship(rs);
+                    switch (kind) {
+                        case "SET" -> known.addSet(one);
+                        case "NAMING" -> known.addNaming(one);
+                        default -> known.addAny(one);
+                    }
+                    return false;
+                })
+                .list();
+        return rows.size() > MOST_ROWS_AROUND
+                        || rows.stream().filter(reached -> reached).count() > MOST_AROUND
+                ? database
+                : known;
     }
 
     /** The clock that decides what has expired. */
