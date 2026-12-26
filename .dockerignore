@@ -1,0 +1,10 @@
+*
+!gradle
+!gradlew
+!*.kts
+!*.lockfile
+!gradle.properties
+!domain
+!server
+**/build
+**/src/test

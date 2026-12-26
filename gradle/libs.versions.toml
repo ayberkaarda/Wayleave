@@ -1,0 +1,20 @@
+[versions]
+java = "25"
+spring-boot = "4.2.1"
+springdoc = "3.3.1"
+jqwik = "1.10.2"
+archunit = "1.5.1"
+errorprone = "2.54.0"
+palantir-format = "2.103.0"
+
+[libraries]
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+springdoc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
+archunit = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+errorprone = { id = "net.ltgt.errorprone", version = "5.2.0" }
+spotless = { id = "com.diffplug.spotless", version = "8.9.0" }
