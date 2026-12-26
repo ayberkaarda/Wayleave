@@ -88,11 +88,20 @@ class ApiDocumentation {
         ArraySchema violations = new ArraySchema();
         violations.setItems(violation);
         violations.setDescription("What is wrong with which field, if the request is invalid");
+        Schema<?> mistake = new ObjectSchema()
+                .addProperty("line", new IntegerSchema())
+                .addProperty("column", new IntegerSchema())
+                .addProperty("message", new StringSchema());
+        mistake.setRequired(List.of("line", "column", "message"));
+        ArraySchema mistakes = new ArraySchema();
+        mistakes.setItems(mistake);
+        mistakes.setDescription("What is wrong with a schema, if the code is invalid_schema");
         Schema<?> problem = new ObjectSchema()
                 .addProperty("status", new IntegerSchema())
                 .addProperty("title", new StringSchema())
                 .addProperty("detail", new StringSchema().description("For people"))
                 .addProperty("code", new StringSchema().description("Stable, for programs"))
+                .addProperty("problems", mistakes)
                 .addProperty("violations", violations);
         problem.setRequired(List.of("status", "title", "detail", "code"));
         return problem;

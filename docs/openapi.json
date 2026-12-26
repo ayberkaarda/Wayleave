@@ -1669,6 +1669,31 @@
             "type" : "string",
             "description" : "Stable, for programs"
           },
+          "problems" : {
+            "type" : "array",
+            "description" : "What is wrong with a schema, if the code is invalid_schema",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "line" : {
+                  "type" : "integer",
+                  "format" : "int32"
+                },
+                "column" : {
+                  "type" : "integer",
+                  "format" : "int32"
+                },
+                "message" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [
+                "column",
+                "line",
+                "message"
+              ]
+            }
+          },
           "violations" : {
             "type" : "array",
             "description" : "What is wrong with which field, if the request is invalid",
