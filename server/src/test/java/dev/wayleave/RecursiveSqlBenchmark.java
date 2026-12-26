@@ -98,6 +98,8 @@ class RecursiveSqlBenchmark {
         long tenant = jdbc.sql("select max(id) from tenant").query(Long.class).single();
         List<String> rows = new ArrayList<>();
         IntStream.range(0, 20_000).forEach(i -> rows.add("group:all#member@user:u" + i));
+        // Known to the tenant, but not in a group that may view anything.
+        IntStream.range(0, 2_000).forEach(i -> rows.add("group:others#member@user:stranger" + i));
         for (int depth : new int[] {1, 5, 10, 20}) {
             rows.add("folder:d" + depth + "n1#viewer@group:all#member");
             IntStream.rangeClosed(2, depth)
@@ -121,20 +123,21 @@ class RecursiveSqlBenchmark {
         for (String document :
                 List.of("depth1", "depth5", "depth10", "depth20", "groups10", "groups90", "groups1000")) {
             for (boolean allowed : new boolean[] {true, false}) {
-                int[] next = {0};
+                // Each way asks about the same users.
+                int[] next = new int[3];
                 SubjectSet set = new SubjectSet(ObjectRef.parse("document:" + document), "view");
                 BooleanSupplier steps = () -> new Check(schema, store.at(tenant, state), LIMITS)
                         .check(set, Subject.parse(user(allowed, next[0]++)))
                         .allowed();
                 BooleanSupplier service = () -> {
-                    Subject subject = Subject.parse(user(allowed, next[0]++));
+                    Subject subject = Subject.parse(user(allowed, next[1]++));
                     Relationships known = store.around(tenant, state, schema, set, subject, store.at(tenant, state));
                     return new Check(schema, known, LIMITS).check(set, subject).allowed();
                 };
                 BooleanSupplier sql = () -> jdbc.sql(RECURSIVE)
                         .param("tenant", tenant)
                         .param("id", document)
-                        .param("user", user(allowed, next[0]++).substring("user:".length()))
+                        .param("user", user(allowed, next[2]++).substring("user:".length()))
                         .param("revision", state.revision())
                         .param("expired", state.expired().atOffset(ZoneOffset.UTC))
                         .query(Boolean.class)
@@ -162,7 +165,7 @@ class RecursiveSqlBenchmark {
     }
 
     private static String user(boolean known, int n) {
-        return known ? "user:u" + n % 20_000 : "user:stranger" + n;
+        return known ? "user:u" + n % 20_000 : "user:stranger" + n % 2_000;
     }
 
     /** The median and the 95th percentile in milliseconds. */

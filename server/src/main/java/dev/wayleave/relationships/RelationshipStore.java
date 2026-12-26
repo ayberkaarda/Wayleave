@@ -320,10 +320,8 @@ public class RelationshipStore implements StoredShapes {
                     return false;
                 })
                 .list();
-        return rows.size() > MOST_ROWS_AROUND
-                        || rows.stream().filter(reached -> reached).count() > MOST_AROUND
-                ? database
-                : known;
+        long reached = rows.stream().filter(place -> place).count();
+        return reached > MOST_AROUND || rows.size() - reached > MOST_ROWS_AROUND ? database : known;
     }
 
     /** The clock that decides what has expired. */

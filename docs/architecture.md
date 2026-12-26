@@ -117,7 +117,7 @@ A check chooses which state may answer it, see [ADR-0006](adr/0006-consistency-i
 |---|---|---|
 | `FULL`, the default | The latest one | Everything, unless there is a reason |
 | `AT_LEAST` with a token | Not older than the write that returned the token | Content that was saved together with the token |
-| `MINIMIZE_LATENCY` | At most five seconds old, shared by all such checks | Lists and menus, where the action itself is checked again |
+| `MINIMIZE_LATENCY` | At most five seconds old (`WAYLEAVE_MAX_STALENESS`), shared by all such checks | Lists and menus, where the action itself is checked again |
 
 Answers are kept in memory by tenant, state, question and subject, also those that were found on the way. A state never changes, so they are never out of date. Identical checks at the same moment are worked out once.
 

@@ -1,6 +1,7 @@
 // Load scenarios for the public API. See docs/benchmarks.md; run them with load/run.sh.
 import http from 'k6/http';
 import { check } from 'k6';
+import { Counter } from 'k6/metrics';
 import exec from 'k6/execution';
 
 const scenario = __ENV.SCENARIO;
@@ -12,6 +13,9 @@ const DEPTHS = [1, 5, 10, 20];
 const GROUPS = [1, 10, 90, 1000];
 const [kind, size] = scenario.split(':');
 
+// Requests that are still running at the end get their answer, but after the time that the rate is about.
+const inTime = new Counter('in_time');
+
 const main = { executor: 'constant-vus', vus, duration: `${seconds}s`, exec: 'main' };
 const writer = { executor: 'constant-arrival-rate', rate: 10, duration: `${seconds}s`, preAllocatedVUs: 10, exec: 'write' };
 
@@ -21,7 +25,7 @@ export const options = {
     : kind.startsWith('busy') ? { main, writer }
     : { main },
   summaryTrendStats: ['med', 'p(95)', 'p(99)', 'max'],
-  thresholds: { checks: ['rate==1'], 'http_req_duration{op:main}': [], 'http_reqs{op:main}': [] },
+  thresholds: { checks: ['rate==1'], 'http_req_duration{op:main}': [] },
 };
 
 function post(path, body, op = 'main') {
@@ -30,6 +34,15 @@ function post(path, body, op = 'main') {
     tags: { op, name: path },
     timeout: '60s',
   });
+}
+
+/** An answer that cannot be read is a wrong answer and must not end the iteration before it is counted. */
+function read(r) {
+  try {
+    return r.json() || {};
+  } catch {
+    return {};
+  }
 }
 
 const touch = (relationship) => ({ operation: 'TOUCH', relationship });
@@ -116,7 +129,7 @@ export function main_({ token }) {
     ok = r.status === 200;
   } else if (kind === 'list') {
     const r = post('/v1/list-resources', { type: 'document', permission: 'view', subject: 'user:lister', limit: 100 });
-    ok = r.status === 200;
+    ok = r.status === 200 && read(r).items?.length === 100;
   } else {
     const [resource, subject, expected] = question(n);
     // With the token, no answer of an earlier run can be used.
@@ -125,9 +138,10 @@ export function main_({ token }) {
       : kind === 'busy' ? { mode: 'MINIMIZE_LATENCY' }
       : { mode: 'AT_LEAST', token };
     const r = post('/v1/check', { resource, permission: 'view', subject, consistency });
-    ok = r.status === 200 && r.json('allowed') === expected;
+    ok = r.status === 200 && read(r).allowed === expected;
   }
   check(ok, { 'right answer': (x) => x });
+  if (Date.now() - exec.scenario.startTime <= seconds * 1000) inTime.add(1);
 }
 export { main_ as main };
 
@@ -140,8 +154,7 @@ export function write() {
 export function handleSummary(data) {
   if (kind === 'seed') return { stdout: '' };
   const time = data.metrics['http_req_duration{op:main}'].values;
-  const requests = data.metrics['http_reqs{op:main}'].values;
   const dropped = data.metrics.dropped_iterations ? data.metrics.dropped_iterations.values.count : 0;
   const cells = [time.med, time['p(95)'], time['p(99)'], time.max].map((v) => v.toFixed(2));
-  return { stdout: `${scenario},${vus},${Math.round(requests.count / seconds)},${cells.join(',')},${data.metrics.checks.values.fails + dropped}\n` };
+  return { stdout: `${scenario},${vus},${Math.round((data.metrics.in_time?.values.count ?? 0) / seconds)},${cells.join(',')},${data.metrics.checks.values.fails + dropped}\n` };
 }

@@ -16,6 +16,7 @@ A separate run changes the database schema, with the credentials of the owner ro
 | Variable | Default | Meaning |
 |---|---|---|
 | `WAYLEAVE_DB_POOL_SIZE` | 20 | Database connections |
+| `WAYLEAVE_DB_SOCKET_TIMEOUT` | 30 | Seconds without a word from the database after which a connection counts as broken. Must be longer than the statement timeout |
 | `WAYLEAVE_CACHE_SIZE` | 64MB | Roughly the memory for answers, shared by all tenants |
 | `WAYLEAVE_MAX_STALENESS` | 5s | How old an answer may be for checks that accept an older one |
 | `WAYLEAVE_HISTORY_RETENTION` | 1h | How long past states can be read, by checks and by the watch stream |

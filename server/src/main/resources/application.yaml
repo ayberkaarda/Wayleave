@@ -17,6 +17,9 @@ spring:
       # A lock that is not granted in time fails the request instead of piling up connections.
       connection-init-sql: set lock_timeout = '${WAYLEAVE_DB_LOCK_TIMEOUT:5s}'; set statement_timeout = '${WAYLEAVE_DB_STATEMENT_TIMEOUT:10s}'
       connection-timeout: 10000
+      # If the connection breaks silently, no timeout of the database arrives. Must be longer than the one above.
+      data-source-properties:
+        socketTimeout: ${WAYLEAVE_DB_SOCKET_TIMEOUT:30}
   jackson:
     deserialization:
       fail-on-unknown-properties: true

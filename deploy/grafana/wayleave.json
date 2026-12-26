@@ -234,7 +234,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(wayleave_failures_total{code=~\"busy|unavailable|internal_error|state_expired\"}[5m])) or vector(0)",
+          "expr": "sum(increase(wayleave_failures_total{code=~\"busy|unavailable|internal_error|state_expired\"}[5m]))",
           "legendFormat": ""
         }
       ],

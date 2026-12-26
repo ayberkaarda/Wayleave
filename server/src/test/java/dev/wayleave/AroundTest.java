@@ -156,6 +156,24 @@ class AroundTest {
         assertThat(client.allowed("folder:wide", "view", "user:1")).isFalse();
     }
 
+    /** Ninety groups that name each other: few places, but the same ones are found again and again. */
+    @Test
+    void readsManyLinksBetweenFewGroupsAtOnce() {
+        Client client = api.tenantWith(SCHEMA);
+        long tenant = lastTenant();
+        client.touch(IntStream.range(0, 450)
+                .mapToObj(i -> "group:g" + i % 90 + "#member@group:g" + (i + 1 + i / 90) % 90 + "#member")
+                .toArray(String[]::new));
+        client.touch("group:g89#member@user:0");
+        State state = revisions.latest(tenant).state();
+        Relationships database = store.at(tenant, state);
+        SubjectSet start = Subject.parse("group:g0#member").set().orElseThrow();
+        assertThat(store.around(tenant, state, schema, start, Subject.parse("user:1"), database))
+                .isNotSameAs(database);
+        assertThat(client.allowed("group:g0", "member", "user:0")).isTrue();
+        assertThat(client.allowed("group:g0", "member", "user:1")).isFalse();
+    }
+
     /** Within the limits of the parser, but far too much to look at on each check. */
     @Test
     void leavesHugeRulesToTheDatabase() {

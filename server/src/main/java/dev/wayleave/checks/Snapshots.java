@@ -18,15 +18,17 @@ import org.springframework.stereotype.Component;
 @Component
 class Snapshots {
 
-    private static final long MAX_WAIT = Duration.ofSeconds(1).toNanos();
+    private static final Duration MAX_WAIT = Duration.ofSeconds(1);
 
     private final Cache<Long, Latest> shared;
     private final Revisions revisions;
     private final long maxStaleness;
+    private final long maxWait;
 
     Snapshots(CheckProperties properties, Revisions revisions) {
         this.revisions = revisions;
         this.maxStaleness = properties.maxStaleness().toNanos();
+        this.maxWait = Math.min(MAX_WAIT.toNanos(), maxStaleness);
         this.shared = Caffeine.newBuilder()
                 .expireAfterWrite(properties.maxStaleness())
                 .maximumSize(100_000)
@@ -35,7 +37,7 @@ class Snapshots {
 
     State choose(Caller caller, Consistency consistency) {
         // The key is looked up when a request begins. If the rest of it was slow, that is too long ago.
-        Latest latest = System.nanoTime() - caller.latest().readAt() > MAX_WAIT
+        Latest latest = System.nanoTime() - caller.latest().readAt() > maxWait
                 ? revisions.latest(caller.tenant())
                 : caller.latest();
         return switch (consistency.mode()) {
