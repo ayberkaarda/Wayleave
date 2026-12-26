@@ -14,7 +14,7 @@ class OutageTest {
     @Autowired
     Api api;
 
-    /** The key is still found, but the relationships cannot be read in time. */
+    /** The key is still found, but the check cannot finish its last query in time. */
     @Test
     void aDatabaseThatDoesNotAnswerIsNeverAnAnswer() throws Exception {
         Client client = api.documents();
@@ -23,7 +23,7 @@ class OutageTest {
         try (var connection = owner.getConnection();
                 var statement = connection.createStatement()) {
             connection.setAutoCommit(false);
-            statement.execute("lock table relationship in access exclusive mode");
+            statement.execute("lock table horizon in access exclusive mode");
             assertThat(client.check("document:a", "viewer", "user:anna").problem(503))
                     .isEqualTo("busy");
             JdbcClient admin = JdbcClient.create(owner);

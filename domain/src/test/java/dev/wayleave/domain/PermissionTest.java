@@ -148,11 +148,11 @@ class PermissionTest {
                 "file:plan#parent@folder:all",
                 "group:staff#member@user:ben",
                 "file:plan#banned@user:ben");
-        assertThat(FILES.cannotAnswer(set("file:plan#view"), Subject.parse("group:staff#member")))
+        assertThat(FILES.cannotAnswer(Place.of(set("file:plan#view")), Subject.parse("group:staff#member")))
                 .contains("file#view excludes somebody, so it can only be checked for a single object and not for"
                         + " group:staff#member.");
         // Approving depends on viewing.
-        assertThat(FILES.cannotAnswer(set("file:plan#approve"), Subject.parse("group:staff#member")))
+        assertThat(FILES.cannotAnswer(Place.of(set("file:plan#approve")), Subject.parse("group:staff#member")))
                 .isPresent();
         assertThatIllegalArgumentException().isThrownBy(() -> check(state, "file:plan#view", "group:staff#member"));
         assertThat(check(state, "folder:all#view", "group:staff#member").allowed())

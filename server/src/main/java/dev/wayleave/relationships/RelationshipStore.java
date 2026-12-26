@@ -1,17 +1,24 @@
 package dev.wayleave.relationships;
 
 import dev.wayleave.domain.ObjectRef;
+import dev.wayleave.domain.Place;
 import dev.wayleave.domain.Relationship;
 import dev.wayleave.domain.Relationships;
 import dev.wayleave.domain.Subject;
 import dev.wayleave.domain.SubjectSet;
 import dev.wayleave.schemas.StoredShapes;
+import dev.wayleave.tenants.State;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
 import org.springframework.stereotype.Repository;
@@ -21,10 +28,13 @@ import org.springframework.stereotype.Repository;
 public class RelationshipStore implements StoredShapes {
 
     /** A relationship with its place in the list. */
-    record Row(Cursor place, Relationship relationship) {}
+    record Row(
+            Cursor place,
+            Relationship relationship,
+            @Nullable Instant expiresAt) {}
 
     private static final String COLUMNS =
-            " r.created_revision, r.position, r.object_type, r.object_id, r.relation, r.subject_type, r.subject_id, r.subject_relation ";
+            " r.created_revision, r.position, r.object_type, r.object_id, r.relation, r.subject_type, r.subject_id, r.subject_relation, r.expires_at ";
 
     private static final String THIS_ONE = """
              where tenant_id = :tenant and object_type = :objectType and object_id = :objectId and relation = :relation
@@ -36,7 +46,7 @@ public class RelationshipStore implements StoredShapes {
               from unnest(cast(:types as text[]), cast(:ids as text[]), cast(:relations as text[])) as s (type, id, relation)
               join relationship r on r.tenant_id = :tenant and r.object_type = s.type and r.object_id = s.id
                    and r.relation = s.relation
-             where r.created_revision <= :revision and r.deleted_revision > :revision
+             where r.created_revision <= :revision and r.deleted_revision > :revision and r.expires_at > :expired
             """;
 
     private final JdbcClient jdbc;
@@ -45,8 +55,8 @@ public class RelationshipStore implements StoredShapes {
         this.jdbc = jdbc;
     }
 
-    /** The state at a revision. It stays the same whatever is written later. */
-    public Relationships at(long tenant, long revision) {
+    /** One state. It stays the same whatever is written later. */
+    public Relationships at(long tenant, State state) {
         return new Relationships() {
             @Override
             public Optional<Relationship> naming(Collection<SubjectSet> sets, Subject subject) {
@@ -75,13 +85,73 @@ public class RelationshipStore implements StoredShapes {
                                  where r.tenant_id = :tenant and r.object_type = :type and r.object_id = :id
                                    and r.relation = :relation
                                    and r.created_revision <= :revision and r.deleted_revision > :revision
+                                   and r.expires_at > :expired
                                  order by r.subject_type, r.subject_id, r.subject_relation limit :limit
                                 """)
                         .param("tenant", tenant)
-                        .param("revision", revision)
+                        .param("revision", state.revision())
+                        .param("expired", time(state.expired()))
                         .param("type", set.object().type())
                         .param("id", set.object().id())
                         .param("relation", set.relation())
+                        .param("limit", limit)
+                        .query((rs, row) -> relationship(rs))
+                        .list();
+            }
+
+            @Override
+            public List<Relationship> of(Collection<Place> relations, Collection<Subject> subjects, int limit) {
+                return jdbc.sql("select" + COLUMNS + """
+                                  from unnest(cast(:types as text[]), cast(:ids as text[]), cast(:members as text[]))
+                                       as s (type, id, relation)
+                                 cross join unnest(cast(:objectTypes as text[]), cast(:relations as text[]))
+                                       as k (type, relation)
+                                  join relationship r on r.tenant_id = :tenant and r.subject_type = s.type
+                                       and r.subject_id = s.id and r.subject_relation = s.relation
+                                       and r.object_type = k.type and r.relation = k.relation
+                                 where r.created_revision <= :revision and r.deleted_revision > :revision
+                                   and r.expires_at > :expired
+                                 limit :limit
+                                """)
+                        .param("tenant", tenant)
+                        .param("revision", state.revision())
+                        .param("expired", time(state.expired()))
+                        .param(
+                                "types",
+                                column(subjects, subject -> subject.object().type()))
+                        .param(
+                                "ids",
+                                column(subjects, subject -> subject.object().id()))
+                        .param(
+                                "members",
+                                column(
+                                        subjects,
+                                        subject -> subject.set()
+                                                .map(SubjectSet::relation)
+                                                .orElse("")))
+                        .param("objectTypes", column(relations, Place::type))
+                        .param("relations", column(relations, Place::member))
+                        .param("limit", limit)
+                        .query((rs, row) -> relationship(rs))
+                        .list();
+            }
+
+            @Override
+            public List<ObjectRef> singles(Collection<SubjectSet> sets, String type, int limit) {
+                // Not sorted and with repetitions, so reading ends at the limit however large the sets are.
+                return sets(IN_SETS + """
+                                   and r.subject_type = :subjectType and r.subject_relation = ''
+                                 limit :limit
+                                """, sets)
+                        .param("subjectType", type)
+                        .param("limit", limit)
+                        .query((rs, row) -> new ObjectRef(rs.getString("subject_type"), rs.getString("subject_id")))
+                        .list();
+            }
+
+            @Override
+            public List<Relationship> of(Collection<SubjectSet> sets, int limit) {
+                return sets(IN_SETS + " limit :limit", sets)
                         .param("limit", limit)
                         .query((rs, row) -> relationship(rs))
                         .list();
@@ -101,7 +171,8 @@ public class RelationshipStore implements StoredShapes {
             private StatementSpec sets(String distinct, String sql, Collection<SubjectSet> sets) {
                 return jdbc.sql("select" + distinct + COLUMNS + sql)
                         .param("tenant", tenant)
-                        .param("revision", revision)
+                        .param("revision", state.revision())
+                        .param("expired", time(state.expired()))
                         .param("types", column(sets, set -> set.object().type()))
                         .param("ids", column(sets, set -> set.object().id()))
                         .param("relations", column(sets, SubjectSet::relation));
@@ -109,30 +180,63 @@ public class RelationshipStore implements StoredShapes {
         };
     }
 
-    private static String[] column(Collection<SubjectSet> sets, Function<SubjectSet, String> value) {
-        return sets.stream().map(value).toArray(String[]::new);
+    /** The clock that decides what has expired. */
+    Instant now() {
+        return jdbc.sql("select clock_timestamp()")
+                .query(OffsetDateTime.class)
+                .single()
+                .toInstant();
+    }
+
+    private static OffsetDateTime time(Instant instant) {
+        return instant.atOffset(ZoneOffset.UTC);
+    }
+
+    /** The database knows microseconds. */
+    private static OffsetDateTime expiry(@Nullable Instant expiresAt) {
+        return expiresAt == null ? OffsetDateTime.MAX : time(expiresAt.truncatedTo(ChronoUnit.MICROS));
+    }
+
+    private static <T> String[] column(Collection<T> all, Function<T, String> value) {
+        return all.stream().map(value).toArray(String[]::new);
     }
 
     /** Whether it exists now. For writers, which hold the tenant. */
     boolean exists(long tenant, Relationship one) {
-        return named("select count(*) from relationship" + THIS_ONE, tenant, one)
+        return named(
+                                "select count(*) from relationship" + THIS_ONE
+                                        + " and expires_at > statement_timestamp()",
+                                tenant,
+                                one)
                         .query(Integer.class)
                         .single()
                 == 1;
     }
 
+    /** Makes room for a new row if the old one has expired or, if {@code always}, expires at another time. */
+    void replace(long tenant, Relationship one, @Nullable Instant expiresAt, boolean always, long revision) {
+        named("update relationship set deleted_revision = :revision" + THIS_ONE + """
+                 and (expires_at <= statement_timestamp() or (:always and expires_at <> :expiresAt))
+                """, tenant, one)
+                .param("revision", revision)
+                .param("always", always)
+                .param("expiresAt", expiry(expiresAt))
+                .update();
+    }
+
     /** Returns false if it exists already. */
-    boolean add(long tenant, Relationship one, Cursor place) {
+    boolean add(long tenant, Relationship one, @Nullable Instant expiresAt, Cursor place) {
         return named("""
                         insert into relationship (tenant_id, object_type, object_id, relation, subject_type, subject_id,
-                                                  subject_relation, created_revision, position)
+                                                  subject_relation, created_revision, position, expires_at)
                         values (:tenant, :objectType, :objectId, :relation, :subjectType, :subjectId, :subjectRelation,
-                                :revision, :position)
+                                :revision, :position, :expiresAt)
                         on conflict (tenant_id, object_type, object_id, relation, subject_type, subject_id, subject_relation)
                               where deleted_revision = 9223372036854775807 do nothing
                         """, tenant, one)
                         .param("revision", place.revision())
                         .param("position", place.position())
+                        .param("expiresAt", expiry(expiresAt))
                         .update()
                 == 1;
     }
@@ -150,6 +254,7 @@ public class RelationshipStore implements StoredShapes {
         return jdbc.sql("select" + COLUMNS + """
                           from relationship r
                          where r.tenant_id = :tenant and r.deleted_revision = 9223372036854775807
+                           and r.expires_at > statement_timestamp()
                            and (r.created_revision, r.position) > (:afterRevision, :afterPosition)
                            and (:objectType = '' or r.object_type = :objectType)
                            and (:objectId = '' or r.object_id = :objectId)
@@ -167,9 +272,42 @@ public class RelationshipStore implements StoredShapes {
                 .param("subjectType", filter.subjectType())
                 .param("subjectId", filter.subjectId())
                 .param("limit", limit)
-                .query((rs, row) ->
-                        new Row(new Cursor(rs.getLong("created_revision"), rs.getInt("position")), relationship(rs)))
+                .query((rs, row) -> new Row(
+                        new Cursor(rs.getLong("created_revision"), rs.getInt("position")),
+                        relationship(rs),
+                        expiresAt(rs)))
                 .list();
+    }
+
+    @Override
+    public void dropExpired(long tenant, long revision) {
+        dropExpired(tenant, revision, Integer.MAX_VALUE);
+    }
+
+    /** Returns how many were deleted. The time is fixed for the statement, or the index on it could not be used. */
+    int dropExpired(long tenant, long revision, int most) {
+        return jdbc.sql("""
+                        update relationship set deleted_revision = :revision
+                         where tenant_id = :tenant and (created_revision, position) in (
+                               select created_revision, position from relationship
+                                where tenant_id = :tenant and deleted_revision = 9223372036854775807
+                                  and expires_at <> 'infinity' and expires_at <= statement_timestamp()
+                                order by expires_at limit :most)
+                        """)
+                .param("tenant", tenant)
+                .param("revision", revision)
+                .param("most", most)
+                .update();
+    }
+
+    /** The tenants that have something that expired and still counts as the last state. */
+    List<Long> withExpired() {
+        return jdbc.sql("""
+                        select t.id from tenant t where exists (
+                            select from relationship r
+                             where r.tenant_id = t.id and r.deleted_revision = 9223372036854775807
+                               and r.expires_at <> 'infinity' and r.expires_at <= statement_timestamp())
+                        """).query(Long.class).list();
     }
 
     @Override
@@ -214,6 +352,11 @@ public class RelationshipStore implements StoredShapes {
                 .param(
                         "subjectRelation",
                         subject.set().map(SubjectSet::relation).orElse(""));
+    }
+
+    private static @Nullable Instant expiresAt(ResultSet rs) throws SQLException {
+        OffsetDateTime time = rs.getObject("expires_at", OffsetDateTime.class);
+        return time.equals(OffsetDateTime.MAX) ? null : time.toInstant();
     }
 
     private static Relationship relationship(ResultSet rs) throws SQLException {

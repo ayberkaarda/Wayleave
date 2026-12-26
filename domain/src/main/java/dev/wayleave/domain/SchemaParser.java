@@ -10,7 +10,6 @@ import dev.wayleave.domain.Schema.Member;
 import dev.wayleave.domain.Schema.Permission;
 import dev.wayleave.domain.Schema.Relation;
 import dev.wayleave.domain.SchemaException.Problem;
-import dev.wayleave.domain.SchemaRules.Place;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -87,14 +86,14 @@ public final class SchemaParser {
         while (!peek().text().isEmpty()) {
             type();
         }
-        Set<Place> excluding = SchemaRules.check(types, (place, message) -> problem(defined.get(place), message));
+        SchemaRules.Facts facts = SchemaRules.check(types, (place, message) -> problem(defined.get(place), message));
         if (types.size() > MAX_TYPES) {
             problems.add(new Problem(1, 1, "A schema has at most %d types.".formatted(MAX_TYPES)));
         }
         if (!problems.isEmpty()) {
             throw new SchemaException(problems);
         }
-        return new Schema(types, excluding);
+        return new Schema(types, facts);
     }
 
     private void type() {

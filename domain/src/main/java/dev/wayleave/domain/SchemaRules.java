@@ -25,13 +25,13 @@ import java.util.function.BiConsumer;
 /** What must be true of a schema as a whole. */
 final class SchemaRules {
 
-    /** A member of a type, {@code document#view}. */
-    record Place(String type, String member) {
-        @Override
-        public String toString() {
-            return type + "#" + member;
-        }
-    }
+    /**
+     * What is known about the members of a valid schema.
+     *
+     * @param excluding members that depend on an exclusion, directly or through others
+     * @param conditional members that depend on an exclusion or an intersection
+     */
+    record Facts(Set<Place> excluding, Set<Place> conditional) {}
 
     private final Map<String, Map<String, Member>> types;
     private final BiConsumer<Place, String> report;
@@ -43,16 +43,12 @@ final class SchemaRules {
         this.report = report;
     }
 
-    /**
-     * Reports everything that is wrong.
-     *
-     * @return the members that depend on an exclusion, directly or through others
-     */
-    static Set<Place> check(Map<String, Map<String, Member>> types, BiConsumer<Place, String> report) {
+    /** Reports everything that is wrong. */
+    static Facts check(Map<String, Map<String, Member>> types, BiConsumer<Place, String> report) {
         return new SchemaRules(types, report).check();
     }
 
-    private Set<Place> check() {
+    private Facts check() {
         types.forEach((type, members) -> members.forEach((name, member) -> {
             Place place = new Place(type, name);
             needs.put(place, new LinkedHashMap<>());
@@ -79,7 +75,24 @@ final class SchemaRules {
                 }
             });
         });
-        return reachable(excluding, neededBy);
+        Set<Place> conditional = new LinkedHashSet<>(excluding);
+        types.forEach((type, members) -> members.forEach((name, member) -> {
+            if (member instanceof Permission(Expression rule) && hasIntersection(rule)) {
+                conditional.add(new Place(type, name));
+            }
+        }));
+        return new Facts(reachable(excluding, neededBy), reachable(conditional, neededBy));
+    }
+
+    private static boolean hasIntersection(Expression rule) {
+        return switch (rule) {
+            case Name ignored -> false;
+            case Arrow ignored -> false;
+            case Union(List<Expression> parts) -> parts.stream().anyMatch(SchemaRules::hasIntersection);
+            case Intersection ignored -> true;
+            case Exclusion(Expression base, List<Expression> excluded) ->
+                hasIntersection(base) || excluded.stream().anyMatch(SchemaRules::hasIntersection);
+        };
     }
 
     /** Members that depend on each other get the same number. Takes time in proportion to the needs. */

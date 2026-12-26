@@ -9,7 +9,7 @@
 
 <p align="center">English | <a href="README.tr.md">Türkçe</a></p>
 
-> **Work in progress.** Phase 3 of 6 is done: relationships, a schema language with computed permissions, checks that explain their answer, consistency tokens and caching. Listing, a client library and the console follow. See the [plan](docs/architecture.md#phases).
+> **Work in progress.** Phase 3 of 6 is done: relationships, a schema language with computed permissions, checks that explain their answer, consistency tokens, caching, lists and relationships that expire. A stream of changes, a client library and the console follow. See the [plan](docs/architecture.md#phases).
 
 ## Quick start
 

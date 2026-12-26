@@ -166,7 +166,7 @@ class ConsistencyTest {
                 var statement = connection.createStatement();
                 var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             connection.setAutoCommit(false);
-            statement.execute("lock table relationship in access exclusive mode");
+            statement.execute("lock table horizon in access exclusive mode");
             List<Future<Boolean>> answers = IntStream.range(0, 20)
                     .mapToObj(i -> threads.submit(() -> client.allowed("document:a", "viewer", "user:anna")))
                     .toList();

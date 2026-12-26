@@ -51,6 +51,7 @@ erDiagram
         text subject "type, ID and optional relation"
         bigint created_revision
         bigint deleted_revision "the highest number while it exists"
+        timestamptz expires_at "infinity if it does not end"
     }
 ```
 
@@ -72,6 +73,14 @@ Every answer explains itself. A "yes" shows the parts of the rule that were need
 
 Limits apply to the relationships that are followed in a row, to the sets and arrows that one check looks at, and to rules within rules. A set that is reached again through another relation is looked at again and counts again. What the check has already proven is used at any depth. A check that reaches a limit fails with an error. It is never answered with "allowed", and also not with "denied", because neither is known.
 
+## Lists
+
+`list-resources` finds what a subject may access and `list-subjects` who may access a resource. Both follow relationships from the known end and then check the candidates, unless the permission has neither an exclusion nor an intersection. All pages show the same state. See [ADR-0009](adr/0009-lists-find-candidates-and-check-them.md).
+
+## Relationships that end
+
+A relationship can have an end. A state is therefore a revision together with the last moment at which something expired, and the end takes effect without a write. A few seconds later an ordinary write deletes the row. See [ADR-0008](adr/0008-expiry-is-a-part-of-the-state.md).
+
 ## Consistency and memory
 
 A check chooses which state may answer it, see [ADR-0006](adr/0006-consistency-is-chosen-per-question.md):
@@ -82,7 +91,7 @@ A check chooses which state may answer it, see [ADR-0006](adr/0006-consistency-i
 | `AT_LEAST` with a token | Not older than the write that returned the token | Content that was saved together with the token |
 | `MINIMIZE_LATENCY` | At most five seconds old, shared by all such checks | Lists and menus, where the action itself is checked again |
 
-Answers are kept in memory by tenant, revision, question and subject, also those that were found on the way. A committed revision never changes, so they are never out of date. Identical checks at the same moment are worked out once.
+Answers are kept in memory by tenant, state, question and subject, also those that were found on the way. A state never changes, so they are never out of date. Identical checks at the same moment are worked out once.
 
 Rows that only old states need are deleted after an hour. A check whose state was cleaned up while it was reading fails instead of answering, see [ADR-0007](adr/0007-old-states-are-forgotten.md).
 
@@ -96,6 +105,7 @@ Every request carries an API key that belongs to exactly one tenant. The tenant 
 |---|---|
 | The database is not reachable or too slow | Checks and writes fail with 503. Nothing is allowed from memory alone, because every request looks up its key |
 | An instance has old answers in memory | They belong to old revisions, and a check for a newer one does not use them |
+| A relationship ends while its "allowed" is in memory | The end makes a new state, and the old answer belongs to the old one |
 | A state is cleaned up while a check reads it | The check fails with `state_expired` |
 | A token of another tenant or of a lost write | Refused with `invalid_token` |
 | Two writers change the same relationship | One waits for the other, then sees its result |

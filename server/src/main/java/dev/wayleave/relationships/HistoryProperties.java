@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** How long states stay readable after they were replaced, and how often older ones are cleaned up. */
 @ConfigurationProperties("wayleave.history")
-record HistoryProperties(Duration retention, Duration cleanUpInterval) {
+record HistoryProperties(Duration retention, Duration cleanUpInterval, Duration expiryInterval) {
 
     private static final Duration SHORTEST = Duration.ofMinutes(1);
 

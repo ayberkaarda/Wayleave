@@ -68,6 +68,12 @@ public class Api {
         return client;
     }
 
+    public Client tenantWith(String schema) {
+        Client client = tenant();
+        client.schema(schema).expect(200);
+        return client;
+    }
+
     public final class Client {
 
         private final String secret;

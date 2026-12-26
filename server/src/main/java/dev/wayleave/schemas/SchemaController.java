@@ -2,6 +2,7 @@ package dev.wayleave.schemas;
 
 import dev.wayleave.tenants.Caller;
 import dev.wayleave.tenants.ConsistencyToken;
+import dev.wayleave.tenants.State;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
@@ -27,7 +28,7 @@ class SchemaController {
                     version.source(),
                     version.revision(),
                     version.createdAt(),
-                    ConsistencyToken.of(caller.tenant(), version.revision()));
+                    ConsistencyToken.of(caller.tenant(), State.written(version.revision())));
         }
     }
 

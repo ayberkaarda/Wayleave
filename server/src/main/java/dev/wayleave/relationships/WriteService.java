@@ -8,6 +8,7 @@ import dev.wayleave.relationships.WriteRequest.Precondition;
 import dev.wayleave.schemas.Schemas;
 import dev.wayleave.tenants.Revisions;
 import dev.wayleave.web.ApiException;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -60,6 +61,15 @@ class WriteService {
                                         precondition.exists() ? "does not exist" : "exists"));
             }
         }
+        Instant now = store.now();
+        for (Change change : changes) {
+            if (change.expiresAt() != null && !change.expiresAt().isAfter(now)) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "expires_in_the_past",
+                        change.relationship() + " would have expired already.");
+            }
+        }
         int position = 0;
         for (Change change : changes) {
             Relationship one = change.relationship();
@@ -67,7 +77,9 @@ class WriteService {
                 store.delete(tenant, one, revision);
                 continue;
             }
-            if (!store.add(tenant, one, new Cursor(revision, ++position)) && change.operation() == Operation.CREATE) {
+            store.replace(tenant, one, change.expiresAt(), change.operation() == Operation.TOUCH, revision);
+            if (!store.add(tenant, one, change.expiresAt(), new Cursor(revision, ++position))
+                    && change.operation() == Operation.CREATE) {
                 throw new ApiException(HttpStatus.CONFLICT, "relationship_exists", one + " exists already.");
             }
         }

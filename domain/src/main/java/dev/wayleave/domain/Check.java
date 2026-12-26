@@ -75,7 +75,7 @@ public final class Check {
 
     /** The same with answers of earlier checks, which must be about the same subject, state and schema. */
     public Explanation check(SubjectSet resource, Subject subject, Memory memory) {
-        schema.cannotAnswer(resource, subject).ifPresent(reason -> {
+        schema.cannotAnswer(Place.of(resource), subject).ifPresent(reason -> {
             throw new IllegalArgumentException(reason);
         });
         return new Walk(subject, memory).set(resource, 1).why();

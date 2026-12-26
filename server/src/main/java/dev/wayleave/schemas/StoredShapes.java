@@ -7,4 +7,7 @@ import java.util.List;
 public interface StoredShapes {
 
     List<Relationship> examples(long tenant);
+
+    /** Deletes what has expired as a part of the write that is taking this revision. */
+    void dropExpired(long tenant, long revision);
 }

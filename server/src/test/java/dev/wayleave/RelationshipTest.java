@@ -230,13 +230,13 @@ class RelationshipTest {
         Response first = client.get("/v1/relationships?subjectType=user&subjectId=anna&limit=1")
                 .expect(200);
         assertThat(first.body().path("items"))
-                .extracting(one -> one.asString())
+                .extracting(one -> one.path("relationship").asString())
                 .containsExactly("document:a#viewer@user:anna");
         Response second = client.get(
                         "/v1/relationships?subjectType=user&subjectId=anna&limit=1&cursor=" + first.text("nextCursor"))
                 .expect(200);
         assertThat(second.body().path("items"))
-                .extracting(one -> one.asString())
+                .extracting(one -> one.path("relationship").asString())
                 .containsExactly("document:b#viewer@user:anna");
         assertThat(second.body().path("nextCursor").isNull()).isTrue();
     }

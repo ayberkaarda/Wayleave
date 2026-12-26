@@ -2,9 +2,11 @@ package dev.wayleave.checks;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import dev.wayleave.domain.Candidates;
 import dev.wayleave.domain.Check;
 import dev.wayleave.domain.Expand;
 import dev.wayleave.domain.Explanation;
+import dev.wayleave.domain.Place;
 import dev.wayleave.domain.Schema;
 import dev.wayleave.domain.Subject;
 import dev.wayleave.domain.SubjectSet;
@@ -12,11 +14,13 @@ import dev.wayleave.domain.SubjectTree;
 import dev.wayleave.relationships.RelationshipStore;
 import dev.wayleave.schemas.Schemas;
 import dev.wayleave.tenants.Revisions;
+import dev.wayleave.tenants.State;
 import dev.wayleave.web.ApiException;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -31,7 +35,7 @@ import org.springframework.stereotype.Service;
 @Service
 class Evaluation {
 
-    private record Question(long tenant, long revision, SubjectSet set, Subject subject) {
+    private record Question(long tenant, State state, SubjectSet set, Subject subject) {
 
         int weight() {
             return 400 + 2 * (set.toString().length() + subject.toString().length());
@@ -66,8 +70,8 @@ class Evaluation {
     }
 
     /** The same question at the same moment is worked out once. */
-    Explanation check(long tenant, long revision, SubjectSet set, Subject subject) {
-        Question question = new Question(tenant, revision, set, subject);
+    Explanation check(long tenant, State state, SubjectSet set, Subject subject) {
+        Question question = new Question(tenant, state, set, subject);
         Explanation known = answers.getIfPresent(question);
         if (known != null) {
             return known;
@@ -100,28 +104,50 @@ class Evaluation {
     }
 
     private Explanation evaluate(Question question) {
-        Schema schema = schemas.atCommitted(question.tenant(), question.revision());
+        Schema schema = schemas.atCommitted(question.tenant(), question.state().revision());
         Found found = new Found(question);
-        Explanation answer = new Check(schema, store.at(question.tenant(), question.revision()), properties.limits())
+        Explanation answer = new Check(schema, store.at(question.tenant(), question.state()), properties.limits())
                 .check(question.set(), question.subject(), found);
-        requireComplete(question.tenant(), question.revision());
+        requireComplete(question.tenant(), question.state());
         found.share();
         return answer;
     }
 
-    SubjectTree expand(long tenant, long revision, SubjectSet set) {
+    SubjectTree expand(long tenant, State state, SubjectSet set) {
         SubjectTree tree = Expand.expand(
-                schemas.atCommitted(tenant, revision), store.at(tenant, revision), properties.limits(), set);
-        requireComplete(tenant, revision);
+                schemas.atCommitted(tenant, state.revision()), store.at(tenant, state), properties.limits(), set);
+        requireComplete(tenant, state);
         return tree;
+    }
+
+    NavigableSet<String> resources(long tenant, State state, Place wanted, Subject subject) {
+        NavigableSet<String> found = Candidates.resources(
+                schemas.atCommitted(tenant, state.revision()),
+                store.at(tenant, state),
+                properties.limits(),
+                wanted,
+                subject);
+        requireComplete(tenant, state);
+        return found;
+    }
+
+    NavigableSet<String> subjects(long tenant, State state, SubjectSet resource, String type) {
+        NavigableSet<String> found = Candidates.subjects(
+                schemas.atCommitted(tenant, state.revision()),
+                store.at(tenant, state),
+                properties.limits(),
+                resource,
+                type);
+        requireComplete(tenant, state);
+        return found;
     }
 
     /**
      * Relationships that only old states contain are deleted some day. If that has reached this state while it was read,
      * something may have been missing, and what was missing may have been the reason for a "no".
      */
-    private void requireComplete(long tenant, long revision) {
-        if (!revisions.isReadable(tenant, revision)) {
+    private void requireComplete(long tenant, State state) {
+        if (!revisions.isReadable(tenant, state.revision())) {
             throw new ApiException(
                     HttpStatus.SERVICE_UNAVAILABLE, "state_expired", "The check took too long. Send it again.");
         }
@@ -152,7 +178,7 @@ class Evaluation {
         }
 
         private Question about(SubjectSet set) {
-            return new Question(question.tenant(), question.revision(), set, question.subject());
+            return new Question(question.tenant(), question.state(), set, question.subject());
         }
     }
 }

@@ -25,7 +25,8 @@ public class ApiKeys {
     Optional<Caller> caller(String secret) {
         long readAt = System.nanoTime();
         return jdbc.sql("""
-                        select k.tenant_id, k.id, k.role, t.revision from api_key k join tenant t on t.id = k.tenant_id
+                        select k.tenant_id, k.id, k.role,""" + Revisions.STATE + """
+                          from api_key k join tenant t on t.id = k.tenant_id
                          where k.hash = :hash and k.revoked_at is null
                         """)
                 .param("hash", NewKey.hash(secret))
@@ -33,7 +34,7 @@ public class ApiKeys {
                         rs.getLong("tenant_id"),
                         rs.getString("id"),
                         Role.valueOf(rs.getString("role")),
-                        new Caller.Latest(rs.getLong("revision"), readAt)))
+                        new Caller.Latest(Revisions.state(rs), readAt)))
                 .optional();
     }
 

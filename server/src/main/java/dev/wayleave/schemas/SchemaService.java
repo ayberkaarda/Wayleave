@@ -26,7 +26,7 @@ class SchemaService {
     }
 
     SchemaVersion current(Caller caller) {
-        return schemas.find(caller.tenant(), caller.latest().revision())
+        return schemas.find(caller.tenant(), caller.latest().state().revision())
                 .orElseThrow(() -> ApiException.notFound("schema", "yet"));
     }
 
@@ -35,6 +35,8 @@ class SchemaService {
     public SchemaVersion replace(Caller caller, String source) {
         Schema schema = SchemaParser.parse(source);
         long revision = revisions.next(caller.tenant());
+        // Nobody should have to delete what has expired and is only waiting to be marked.
+        stored.dropExpired(caller.tenant(), revision);
         List<String> misfits = stored.examples(caller.tenant()).stream()
                 .flatMap(example -> schema.problemWith(example).stream().map(problem -> example + ": " + problem))
                 .limit(SHOWN)
