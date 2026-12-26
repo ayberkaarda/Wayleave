@@ -1,0 +1,45 @@
+h1.done {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.button.activate {
+  min-width: 12.875rem;
+}
+
+.misfits-note {
+  margin-top: 0.25rem;
+}
+
+.reasons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 4rem;
+  margin-top: 2.75rem;
+}
+.reasons h3 {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: 1.1875rem;
+  line-height: 1.625rem;
+  font-weight: 700;
+}
+.reasons h3 > svg {
+  margin-top: 0.125rem;
+}
+.reasons h3 + p {
+  margin: 0.5rem 0 0.625rem;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.difference-words {
+  margin: 0.125rem 0 1.125rem;
+}
+
+@media (max-width: 56.24rem) {
+  .reasons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
