@@ -20,8 +20,9 @@ public final class Check {
     /**
      * How far one check may go.
      *
-     * @param depth relationships on the longest path
-     * @param sets sets that are looked at in total
+     * @param depth relationships that are followed in a row. What is already known for certain is used at any depth.
+     * @param sets sets that are looked at plus relationships that arrows follow. A set counts again if it is looked at
+     *     again.
      */
     public record Limits(int depth, int sets) {
         public Limits {
@@ -30,6 +31,9 @@ public final class Check {
             }
         }
     }
+
+    /** Rules within rules. Without relationships between them, only this keeps the stack small. */
+    static final int MAX_NESTING = 500;
 
     private final Schema schema;
     private final Relationships relationships;
@@ -44,9 +48,13 @@ public final class Check {
     /**
      * Answers the question and says why. The schema must know the set and the subject.
      *
+     * @throws IllegalArgumentException if {@link Schema#cannotAnswer} has a reason
      * @throws LimitExceededException if the answer is not known within the limits
      */
     public Explanation check(SubjectSet resource, Subject subject) {
+        schema.cannotAnswer(resource, subject).ifPresent(reason -> {
+            throw new IllegalArgumentException(reason);
+        });
         return new Walk(subject).set(resource, 1).why();
     }
 
@@ -80,6 +88,7 @@ public final class Check {
         private final Map<SubjectSet, Explanation> known = new HashMap<>();
         private final Map<SubjectSet, Integer> open = new HashMap<>();
         private int looked;
+        private int nesting;
 
         Walk(Subject subject) {
             this.subject = subject;
@@ -97,6 +106,7 @@ public final class Check {
             if (place != null) {
                 return new Answer(plain(set, false, List.of(), List.of()), place);
             }
+            deeper(depth);
             Answer answer = switch (schema.member(set)) {
                 case Relation ignored -> relations(set.toString(), List.of(set), depth);
                 case Permission permission -> permission(set, permission.expression(), depth);
@@ -129,13 +139,21 @@ public final class Check {
         }
 
         private Answer expression(Expression expression, ObjectRef object, int depth) {
-            return switch (expression) {
-                case Name(String name) -> set(new SubjectSet(object, name), depth);
-                case Arrow arrow -> arrow(arrow, object, depth);
-                case Union(List<Expression> parts) -> union(expression, parts, object, depth);
-                case Intersection(List<Expression> parts) -> intersection(expression, parts, object, depth);
-                case Exclusion exclusion -> exclusion(exclusion, object, depth);
-            };
+            if (nesting == MAX_NESTING) {
+                throw new LimitExceededException("nested rules", MAX_NESTING);
+            }
+            nesting++;
+            try {
+                return switch (expression) {
+                    case Name(String name) -> set(new SubjectSet(object, name), depth);
+                    case Arrow arrow -> arrow(arrow, object, depth);
+                    case Union(List<Expression> parts) -> union(expression, parts, object, depth);
+                    case Intersection(List<Expression> parts) -> intersection(expression, parts, object, depth);
+                    case Exclusion exclusion -> exclusion(exclusion, object, depth);
+                };
+            } finally {
+                nesting--;
+            }
         }
 
         /** One yes is enough, even if another part cannot be answered within the limits. */
@@ -203,10 +221,11 @@ public final class Check {
 
         private Answer arrow(Arrow arrow, ObjectRef object, int depth) {
             String question = object + "#" + arrow;
-            List<Relationship> parents = relationships.of(new SubjectSet(object, arrow.relation()), limits.sets() + 1);
-            if (parents.size() > limits.sets()) {
-                throw new LimitExceededException("sets", limits.sets());
-            }
+            look(1);
+            // One more than allowed shows that there are too many.
+            List<Relationship> parents =
+                    relationships.of(new SubjectSet(object, arrow.relation()), limits.sets() - looked + 1);
+            look(parents.size());
             Map<SubjectSet, Relationship> stored = new HashMap<>();
             List<SubjectSet> storedInOrder = new ArrayList<>();
             Map<SubjectSet, Relationship> computed = new LinkedHashMap<>();
@@ -241,7 +260,6 @@ public final class Check {
             }
             for (Map.Entry<SubjectSet, Relationship> target : computed.entrySet()) {
                 try {
-                    deeper(depth + 1);
                     Answer answer = set(target.getKey(), depth + 1);
                     if (answer.allowed()) {
                         return new Answer(
@@ -264,7 +282,10 @@ public final class Check {
                             List.of(),
                             denied.stream()
                                     .map(Answer::why)
-                                    .filter(why -> !why.question().equals(question))
+                                    // No parent has the subject in a stored relation. That goes without saying.
+                                    .filter(why -> !why.question().equals(question)
+                                            || !why.because().isEmpty()
+                                            || !why.complete())
                                     .toList()),
                     lowest(denied));
         }
@@ -282,43 +303,52 @@ public final class Check {
             starts.forEach(start -> reachedBy.put(start, Optional.empty()));
             Map<Relationship, Integer> computed = new LinkedHashMap<>();
             List<SubjectSet> level = List.copyOf(reachedBy.keySet());
-            for (int depth = firstDepth; !level.isEmpty(); depth++) {
-                look(level.size());
-                deeper(depth);
-                Optional<Relationship> last = relationships.naming(level, subject);
-                if (last.isPresent()) {
-                    return new Answer(
-                            Explanation.of(question, "", true, path(last.get(), reachedBy), List.of()), Answer.NOTHING);
-                }
-                List<SubjectSet> following = new ArrayList<>();
-                // One more than allowed shows that there are too many.
-                List<Relationship> links = relationships.toSets(level, limits.sets() + 1);
-                if (links.size() > limits.sets()) {
-                    throw new LimitExceededException("sets", limits.sets());
-                }
-                for (Relationship link : links) {
-                    SubjectSet set = link.subject().set().orElseThrow();
-                    if (reachedBy.putIfAbsent(set, Optional.of(link)) != null) {
-                        continue;
+            LimitExceededException unknown = null;
+            try {
+                for (int depth = firstDepth; !level.isEmpty(); depth++) {
+                    look(level.size());
+                    deeper(depth);
+                    Optional<Relationship> last = relationships.naming(level, subject);
+                    if (last.isPresent()) {
+                        return new Answer(
+                                Explanation.of(question, "", true, path(last.get(), reachedBy), List.of()),
+                                Answer.NOTHING);
                     }
-                    if (schema.member(set) instanceof Relation) {
-                        following.add(set);
-                    } else {
-                        computed.put(link, depth + 1);
+                    List<SubjectSet> following = new ArrayList<>();
+                    // One more than allowed shows that there are too many.
+                    List<Relationship> links = relationships.toSets(level, limits.sets() + 1);
+                    if (links.size() > limits.sets()) {
+                        throw new LimitExceededException("sets", limits.sets());
                     }
+                    for (Relationship link : links) {
+                        SubjectSet set = link.subject().set().orElseThrow();
+                        if (reachedBy.putIfAbsent(set, Optional.of(link)) != null) {
+                            continue;
+                        }
+                        if (schema.member(set) instanceof Relation) {
+                            following.add(set);
+                        } else {
+                            computed.put(link, depth + 1);
+                        }
+                    }
+                    level = following;
                 }
-                level = following;
+            } catch (LimitExceededException e) {
+                // A permission that was found before this can still grant access.
+                unknown = e;
             }
-            return throughPermissions(question, computed, reachedBy);
+            return throughPermissions(question, computed, reachedBy, Optional.ofNullable(unknown));
         }
 
         private Answer throughPermissions(
-                String question, Map<Relationship, Integer> links, Map<SubjectSet, Optional<Relationship>> reachedBy) {
-            LimitExceededException unknown = null;
+                String question,
+                Map<Relationship, Integer> links,
+                Map<SubjectSet, Optional<Relationship>> reachedBy,
+                Optional<LimitExceededException> before) {
+            LimitExceededException unknown = before.orElse(null);
             List<Answer> denied = new ArrayList<>();
             for (Map.Entry<Relationship, Integer> link : links.entrySet()) {
                 try {
-                    deeper(link.getValue());
                     Answer answer = set(link.getKey().subject().set().orElseThrow(), link.getValue());
                     if (answer.allowed()) {
                         return new Answer(
@@ -349,15 +379,15 @@ public final class Check {
         }
 
         private void look(int sets) {
-            looked += sets;
-            if (looked > limits.sets()) {
+            if (sets > limits.sets() - looked) {
                 throw new LimitExceededException("sets", limits.sets());
             }
+            looked += sets;
         }
 
         private void deeper(int depth) {
             if (depth > limits.depth()) {
-                throw new LimitExceededException("depth", limits.depth());
+                throw new LimitExceededException("relationships in a row", limits.depth());
             }
         }
     }

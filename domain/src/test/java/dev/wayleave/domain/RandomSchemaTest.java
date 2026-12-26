@@ -54,8 +54,67 @@ class RandomSchemaTest {
                 }
             }
         }
+        smallLimitsNeverChangeAnAnswer(random, schema, all, reference, List.copyOf(objects));
+        everybodyInAnAllowedGroupIsAllowed(random, schema, check, reference, List.copyOf(objects));
         Statistics.collect(
                 allowed > 0 ? "some access" : "no access", text.contains(" - ") ? "with exclusion" : "without");
+    }
+
+    private static void smallLimitsNeverChangeAnAnswer(
+            Random random,
+            Schema schema,
+            List<Relationship> all,
+            ReferenceEvaluator reference,
+            List<ObjectRef> objects) {
+        for (int i = 0; i < 30; i++) {
+            Limits limits = new Limits(1 + random.nextInt(5), 1 + random.nextInt(25));
+            SubjectSet set = anySet(random, schema, objects);
+            ObjectRef user = new ObjectRef("user", "u" + (1 + random.nextInt(3)));
+            String outcome;
+            try {
+                boolean allowed = new Check(schema, new InMemory(all), limits)
+                        .check(set, new Subject.One(user))
+                        .allowed();
+                assertThat(allowed)
+                        .as("%s: %s@%s in %s", limits, set, user, all)
+                        .isEqualTo(reference.contains(set, user));
+                outcome = "answer";
+            } catch (LimitExceededException e) {
+                outcome = "limit";
+            }
+            Statistics.label("small limits").collect(outcome);
+        }
+    }
+
+    private static void everybodyInAnAllowedGroupIsAllowed(
+            Random random, Schema schema, Check check, ReferenceEvaluator reference, List<ObjectRef> objects) {
+        for (int i = 0; i < 30; i++) {
+            SubjectSet set = anySet(random, schema, objects);
+            SubjectSet group = anySet(random, schema, objects);
+            Subject subject = new Subject.Everybody(group);
+            if (set.equals(group) || schema.cannotAnswer(set, subject).isPresent()) {
+                continue;
+            }
+            boolean allowed = check.check(set, subject).allowed();
+            for (ObjectRef one : objects) {
+                if (allowed && reference.contains(group, one)) {
+                    assertThat(reference.contains(set, one))
+                            .as("%s is in %s, which is in %s", one, group, set)
+                            .isTrue();
+                }
+            }
+            Statistics.label("groups").collect(allowed ? "allowed" : "denied");
+        }
+    }
+
+    private static SubjectSet anySet(Random random, Schema schema, List<ObjectRef> objects) {
+        ObjectRef object = pick(random, objects);
+        while (schema.types().get(object.type()).isEmpty()) {
+            object = pick(random, objects);
+        }
+        return new SubjectSet(
+                object,
+                pick(random, List.copyOf(schema.types().get(object.type()).keySet())));
     }
 
     /** Null if an exclusion depends on itself. Nothing else can be wrong with these schemas. */

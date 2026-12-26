@@ -6,6 +6,6 @@ public final class LimitExceededException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     public LimitExceededException(String limit, int value) {
-        super("The check needs more than %d of %s.".formatted(value, limit));
+        super("This needs more than %d %s.".formatted(value, limit));
     }
 }

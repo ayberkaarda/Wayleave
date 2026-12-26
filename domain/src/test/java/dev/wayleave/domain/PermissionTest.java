@@ -2,10 +2,12 @@ package dev.wayleave.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import dev.wayleave.domain.Check.Limits;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class PermissionTest {
@@ -137,6 +139,116 @@ class PermissionTest {
                 .check(new SubjectSet(new ObjectRef("a", "1"), "p40"), Subject.parse("user:anna"));
         assertThat(why.allowed()).isTrue();
         assertThat(why.complete()).isFalse();
+    }
+
+    @Test
+    void aGroupCannotBeCheckedIfOneOfItsMembersMightBeExcluded() {
+        InMemory state = InMemory.of(
+                "folder:all#viewer@group:staff#member",
+                "file:plan#parent@folder:all",
+                "group:staff#member@user:ben",
+                "file:plan#banned@user:ben");
+        assertThat(FILES.cannotAnswer(set("file:plan#view"), Subject.parse("group:staff#member")))
+                .contains("file#view excludes somebody, so it can only be checked for a single object and not for"
+                        + " group:staff#member.");
+        // Approving depends on viewing.
+        assertThat(FILES.cannotAnswer(set("file:plan#approve"), Subject.parse("group:staff#member")))
+                .isPresent();
+        assertThatIllegalArgumentException().isThrownBy(() -> check(state, "file:plan#view", "group:staff#member"));
+        assertThat(check(state, "folder:all#view", "group:staff#member").allowed())
+                .isTrue();
+    }
+
+    /** A long chain of groups may not hide that a permission next to it grants access at once. */
+    @Test
+    void aShortGrantCountsNextToAChainThatIsTooLong() {
+        Schema schema = SchemaParser.parse("""
+                type user {}
+                type group { relation member: user | group#member }
+                type a {
+                  relation owner: user
+                  permission own = owner
+                  relation viewer: group#member | a#own
+                }""");
+        List<Relationship> all = new ArrayList<>(List.of(
+                Relationship.parse("a:1#viewer@group:g0#member"),
+                Relationship.parse("a:1#viewer@a:2#own"),
+                Relationship.parse("a:2#owner@user:anna")));
+        for (int i = 0; i < 10; i++) {
+            all.add(Relationship.parse("group:g" + i + "#member@group:g" + (i + 1) + "#member"));
+        }
+        Check check = new Check(schema, new InMemory(all), new Limits(5, 1_000));
+        assertThat(check.check(set("a:1#viewer"), Subject.parse("user:anna")).allowed())
+                .isTrue();
+        assertThatExceptionOfType(LimitExceededException.class)
+                .isThrownBy(() -> check.check(set("a:1#viewer"), Subject.parse("user:eve")));
+    }
+
+    @Test
+    void aDenialThroughAnArrowKeepsItsReason() {
+        Schema schema = SchemaParser.parse("""
+                type user {}
+                type folder { relation viewer: file#view }
+                type file {
+                  relation parent: folder
+                  relation owner: user
+                  relation banned: user
+                  permission view = owner - banned
+                  permission inherited = parent->viewer
+                }""");
+        InMemory state = InMemory.of(
+                "file:a#parent@folder:f",
+                "folder:f#viewer@file:b#view",
+                "file:b#owner@user:ben",
+                "file:b#banned@user:ben");
+        Explanation why = new Check(schema, state, new Limits(25, 1_000))
+                .check(set("file:a#inherited"), Subject.parse("user:ben"));
+        assertThat(why.allowed()).isFalse();
+        assertThat(why.toString()).contains("question=file:b#banned");
+    }
+
+    /** Rules can lead to rules without any relationship between them, on every object of a long chain. */
+    @Test
+    void nestedRulesEndBeforeTheStackDoes() throws InterruptedException {
+        StringBuilder text = new StringBuilder("type user {} type a { relation up: a relation x: user ");
+        for (int i = 0; i < 90; i++) {
+            text.append("permission p%d = x + (x & (x + (x + p%d))) ".formatted(i, i + 1));
+        }
+        Schema schema = SchemaParser.parse(text + "permission p90 = up->p0 }");
+        List<Relationship> all = new ArrayList<>();
+        for (int i = 0; i < 25; i++) {
+            all.add(Relationship.parse("a:o" + i + "#up@a:o" + (i + 1)));
+        }
+        InMemory state = new InMemory(all);
+        Schema chain = SchemaParser.parse(text.toString().replace("x & (", "x + (") + "permission p90 = up->p0 }");
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        Thread small = new Thread(
+                null,
+                () -> {
+                    for (Schema one : List.of(schema, chain)) {
+                        try {
+                            new Check(one, state, new Limits(25, 100_000))
+                                    .check(set("a:o0#p0"), Subject.parse("user:eve"));
+                        } catch (LimitExceededException expected) {
+                            // An answer or a limit, but no overflow.
+                        }
+                        try {
+                            Expand.expand(one, state, new Limits(25, 100_000), set("a:o0#p0"));
+                        } catch (LimitExceededException expected) {
+                            // The same.
+                        }
+                    }
+                },
+                "small stack",
+                512 * 1024);
+        small.setUncaughtExceptionHandler((thread, e) -> thrown.set(e));
+        small.start();
+        small.join();
+        assertThat(thrown.get()).isNull();
+    }
+
+    private static SubjectSet set(String text) {
+        return Subject.parse(text).set().orElseThrow();
     }
 
     /** The relationships along the first reason of each answer. */
