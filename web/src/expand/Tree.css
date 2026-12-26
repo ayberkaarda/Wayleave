@@ -1,0 +1,104 @@
+.tree-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.tree-head > svg {
+  margin-top: 0.125rem;
+}
+.tree-name {
+  font-weight: 400;
+}
+.tree-kind {
+  display: inline-block;
+  margin-left: 0.75rem;
+  font-size: 0.875rem;
+}
+
+/* The lane between a set and what is in it. */
+.tree-body {
+  min-height: 1.25rem;
+  margin: 0.25rem 0 0.25rem 0.5625rem;
+  padding: 0.125rem 0 0.625rem 1.3125rem;
+  border-left: 2px solid var(--lichen);
+}
+.tree-body:last-child {
+  min-height: 0;
+  border-color: transparent;
+}
+.tree-body:empty:last-child {
+  display: none;
+}
+
+.tree-parts > li {
+  position: relative;
+  padding-left: 2rem;
+}
+.tree-parts > li::before {
+  content: '';
+  position: absolute;
+  top: -0.25rem;
+  bottom: 0;
+  left: 0.5625rem;
+  width: 2px;
+  background: var(--lichen);
+}
+.tree-parts > li:last-child::before {
+  bottom: auto;
+  height: 1rem;
+}
+.tree-parts > li::after {
+  content: '';
+  position: absolute;
+  top: 0.6875rem;
+  left: 0.5625rem;
+  width: 1rem;
+  height: 2px;
+  background: var(--lichen);
+}
+.tree-parts > li + li {
+  padding-top: 0.75rem;
+}
+.tree-parts > li + li::after {
+  top: 1.4375rem;
+}
+.tree-parts > li + li:last-child::before {
+  height: 1.75rem;
+}
+
+.tree-except {
+  color: var(--deny);
+  font-weight: 600;
+}
+.tree-parts > li.except::after {
+  border-top: 2px dashed var(--slate);
+  background: none;
+}
+
+.tree-subjects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+.tree-subjects .link {
+  min-height: 2.25rem;
+}
+
+@media (max-width: 56.24rem) {
+  .tree-kind {
+    display: block;
+    margin-left: 0;
+  }
+  .tree-parts > li {
+    padding-left: 1.25rem;
+  }
+  .tree-parts > li::after {
+    width: 0.5rem;
+  }
+  .tree-body {
+    padding-left: 1.3125rem;
+  }
+  .tree-subjects .link {
+    min-height: 2.75rem;
+  }
+}
