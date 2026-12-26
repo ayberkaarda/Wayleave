@@ -24,3 +24,6 @@ written=$(call POST /v1/relationships/write "{\"changes\":[{\"operation\":\"DELE
 token=$(printf '%s' "$written" | sed 's/.*"token":"\([^"]*\)".*/\1/')
 expect "after leaving the group nothing is left" '"allowed":false' \
   "$(call POST /v1/check "${check%\}},\"consistency\":{\"mode\":\"AT_LEAST\",\"token\":\"$token\"}}")"
+expect "the stream goes on after a token" "document:$id#viewer@user:ben" "$(
+  call POST /v1/relationships/write "{\"changes\":[{\"operation\":\"TOUCH\",\"relationship\":\"document:$id#viewer@user:ben\"}]}" >/dev/null
+  curl -sN --max-time 3 "$API/v1/watch?after=$token" -H "Authorization: Bearer $KEY" || true)"
