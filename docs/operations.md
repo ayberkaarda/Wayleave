@@ -7,6 +7,7 @@
 | 8080 | HTTP API and its documentation | Yes, on the loopback address |
 | 9090 | gRPC API | Yes, on the loopback address |
 | 8081 | `/actuator/health`, `/actuator/prometheus` | No |
+| 8090 | Web console, which passes `/v1` on to the service | Yes, on the loopback address |
 | 3000 | Grafana, only with the `observability` profile | Yes, on the loopback address |
 
 A separate run changes the database schema, with the credentials of the owner role. The service itself cannot do that. Stop services from before the audit log before its migration, see [ADR-0014](adr/0014-the-database-writes-the-audit-log.md).
