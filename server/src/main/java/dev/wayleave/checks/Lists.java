@@ -57,7 +57,7 @@ public class Lists {
             @Nullable @Min(1) @Max(MAX_LIMIT) Integer limit) {}
 
     /** {@code nextCursor} is null on the last page. Only this tells the end: a page can have fewer items than asked for. */
-    public record Page(
+    public record ObjectPage(
             long revision,
             String token,
             List<ObjectRef> items,
@@ -78,7 +78,7 @@ public class Lists {
     }
 
     /** The objects of a type that the subject has the permission on. */
-    public Page resources(Caller caller, ResourcesRequest request) {
+    public ObjectPage resources(Caller caller, ResourcesRequest request) {
         String question = String.join(
                 "\n",
                 "resources",
@@ -109,7 +109,7 @@ public class Lists {
     }
 
     /** The objects of a type, for example users, that have the permission on the resource. */
-    public Page subjects(Caller caller, SubjectsRequest request) {
+    public ObjectPage subjects(Caller caller, SubjectsRequest request) {
         String question = String.join(
                 "\n",
                 "subjects",
@@ -157,7 +157,7 @@ public class Lists {
         return start;
     }
 
-    private Page page(
+    private ObjectPage page(
             Caller caller,
             String question,
             ListCursor start,
@@ -182,7 +182,7 @@ public class Lists {
                 items.add(new ObjectRef(type, last));
             }
         }
-        return new Page(
+        return new ObjectPage(
                 start.state().revision(),
                 ConsistencyToken.of(caller.tenant(), start.state()),
                 items,
