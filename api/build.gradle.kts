@@ -9,6 +9,11 @@ plugins {
 dependencies {
     api("io.grpc:grpc-protobuf")
     api("io.grpc:grpc-stub")
+    constraints {
+        api(libs.guava) {
+            because("gRPC brings 33.6.0, which has GHSA-xxph-c9ww-hj94")
+        }
+    }
 }
 
 protobuf {
