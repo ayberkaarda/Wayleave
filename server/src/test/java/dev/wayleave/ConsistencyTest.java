@@ -7,6 +7,8 @@ import dev.wayleave.Api.Client;
 import dev.wayleave.Api.Response;
 import dev.wayleave.relationships.HistoryCleanUp;
 import jakarta.servlet.Filter;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -215,6 +217,31 @@ class ConsistencyTest {
         assertThat(revision(client.check("document:b", "view", "user:anna", FAST)))
                 .isEqualTo(shared);
         assertThat(client.allowed("document:a", "view", "user:anna")).isTrue();
+    }
+
+    /** A tenant that somebody holds must not keep the rows of all others. */
+    @Test
+    void cleaningUpGoesOnWithoutATenantThatIsHeld() throws Exception {
+        api.documents();
+        var superuser = new DriverManagerDataSource(Infrastructure.database().getJdbcUrl(), "postgres", "superuser");
+        long held = JdbcClient.create(superuser)
+                .sql("select max(id) from tenant")
+                .query(Long.class)
+                .single();
+        Client other = api.documents();
+        other.touch("document:a#viewer@user:anna");
+        other.delete("document:a#viewer@user:anna");
+        try (Connection connection = superuser.getConnection();
+                Statement holder = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            holder.execute("select from tenant where id = " + held + " for update");
+            cleanUp.run(Duration.ZERO);
+        }
+        assertThat(JdbcClient.create(superuser)
+                        .sql("select count(*) from relationship where tenant_id = (select max(id) from tenant)")
+                        .query(Integer.class)
+                        .single())
+                .isZero();
     }
 
     /** More old revisions than one step looks at, and newer ones that must stay. */

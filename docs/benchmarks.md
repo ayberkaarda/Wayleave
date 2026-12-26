@@ -6,7 +6,7 @@ How long does a check take, what makes it slower, and what do the decisions in t
 
 [`load/run.sh`](../load/run.sh) fills a fresh Compose stack with 219,610 relationships through the API and then runs k6 in a container. Each run takes 10 seconds, once with 1 and once with 32 clients that send the next request as soon as they have an answer. The script compares every check with the answer that it must have. **No answer was wrong and no request failed.**
 
-The tables show the median of three rounds. The range is the lowest and the highest round. The raw numbers are in [`load.csv`](benchmarks/load.csv).
+The tables show the median of three rounds. The range is the lowest and the highest round. The raw numbers are in [`load.csv`](benchmarks/load.csv). They also count the requests, at most one per client, that were still running when the 10 seconds were over. So a rate with 32 clients is at most 3.2 requests/s too high, which matters only for writes of 100 relationships. The script does not count them any more.
 
 Everything ran on one desktop computer on 26 December 2026: AMD Ryzen 5 7600 (6 cores, 12 threads), 32 GB of memory, Docker Desktop on Windows 11 with 12 processors and 15 GB. Clients, service and PostgreSQL shared it with other programs, so the ranges are wide. Telemetry was off.
 
@@ -67,17 +67,17 @@ For one client the log costs nothing that can be seen with 1 relationship, and a
 
 ## The service or recursive SQL
 
-Three ways to answer the same questions about the same rows, one after the other in one process, without HTTP and without memory. Median of 500 denied checks each:
+Three ways to answer the same questions about the same rows, one after the other in one process, without HTTP and without memory. Median of 500 denied checks each, about users that are in another group:
 
 | Question | Level by level | One query, rules in the service | Recursive SQL alone |
 |---|---:|---:|---:|
-| 1 folder | 5.10 ms | 0.93 ms | 0.58 ms |
-| 5 folders | 12.54 ms | 0.91 ms | 0.59 ms |
-| 10 folders | 22.24 ms | 1.04 ms | 0.59 ms |
-| 20 folders | 41.82 ms | 1.17 ms | 0.63 ms |
-| 10 groups | 3.26 ms | 0.91 ms | 0.58 ms |
-| 90 groups | 4.19 ms | 1.77 ms | 0.66 ms |
-| 1,000 groups, over the limit | 7.07 ms | 8.16 ms | 0.61 ms |
+| 1 folder | 5.41 ms | 0.94 ms | 0.68 ms |
+| 5 folders | 12.95 ms | 0.97 ms | 0.67 ms |
+| 10 folders | 22.75 ms | 1.06 ms | 0.89 ms |
+| 20 folders | 43.00 ms | 1.27 ms | 0.72 ms |
+| 10 groups | 3.37 ms | 0.95 ms | 0.66 ms |
+| 90 groups | 3.85 ms | 1.49 ms | 0.79 ms |
+| 1,000 groups, over the limit | 7.52 ms | 8.87 ms | 1.80 ms |
 
 - Recursive SQL alone is the fastest. It only works for schemas in which nothing takes access away, and it cannot explain its answer.
 - One query for the rows and the rules in the service comes close to that and keeps both.

@@ -1,5 +1,6 @@
 package dev.wayleave.relationships;
 
+import dev.wayleave.web.SqlStates;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
@@ -53,8 +54,16 @@ public class HistoryCleanUp {
     public int run(Duration retention) {
         // First the horizon and then the rows: whoever finds the horizon unchanged after reading has missed nothing.
         for (long tenant : jdbc.sql("select id from tenant").query(Long.class).list()) {
-            while (moveHorizon(tenant, retention)) {
-                // There is more to forget than one step looks at.
+            try {
+                while (moveHorizon(tenant, retention)) {
+                    // There is more to forget than one step looks at.
+                }
+            } catch (DataAccessException e) {
+                if (!SqlStates.LOCK_TIMEOUT.equals(SqlStates.of(e))) {
+                    throw e;
+                }
+                // Somebody holds this tenant. The others need not wait for that.
+                LOG.warn("Could not move the horizon of tenant {}, will try again: {}", tenant, e.getMessage());
             }
         }
         int relationships = inBatches(deleted::increment, """

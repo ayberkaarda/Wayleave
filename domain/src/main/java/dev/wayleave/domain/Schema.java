@@ -161,6 +161,9 @@ public final class Schema {
                     Relation relation = (Relation) member(new Place(place.type(), step.relation()));
                     for (Accepted accepted : relation.accepted()) {
                         work++;
+                        if (isTooMuch()) {
+                            return Optional.empty();
+                        }
                         // An arrow asks about the object that is named, a set is followed as it is.
                         step.target()
                                 .or(accepted::member)

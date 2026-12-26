@@ -19,4 +19,4 @@ The service walks the graph, breadth first, with a few indexed queries per level
 
 - Reading level by level costs round trips for each level.
 - The queries of one check are separate statements, so they must read one fixed revision instead of relying on a database snapshot.
-- Measured on the same rows, reading level by level took 41.82 ms for 20 nested folders and a recursive query 0.63 ms. So [ADR-0015](0015-one-query-reads-what-a-check-needs.md) lets one query read the rows, which takes 1.17 ms with the rules in the service. See [the benchmarks](../benchmarks.md).
+- Measured on the same rows, reading level by level took 43.00 ms for 20 nested folders and a recursive query 0.72 ms. So [ADR-0015](0015-one-query-reads-what-a-check-needs.md) lets one query read the rows, which takes 1.27 ms with the rules in the service. See [the benchmarks](../benchmarks.md).
