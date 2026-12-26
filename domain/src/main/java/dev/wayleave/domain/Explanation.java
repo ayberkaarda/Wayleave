@@ -44,8 +44,8 @@ public record Explanation(
         return new Explanation(other, otherRule, allowed, List.copyOf(otherPath), because, complete);
     }
 
-    /** At most {@link #MAX_SIZE}, so counting is cheap. */
-    private int size() {
+    /** The number of answers in it, at most {@link #MAX_SIZE}. */
+    public int size() {
         int size = 1;
         for (Explanation one : because) {
             size += one.size();

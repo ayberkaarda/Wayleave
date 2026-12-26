@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.wayleave.domain.Check.Limits;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import net.jqwik.api.ForAll;
@@ -54,10 +57,48 @@ class RandomSchemaTest {
                 }
             }
         }
+        rememberedAnswersChangeNothing(random, schema, all, reference, List.copyOf(objects));
         smallLimitsNeverChangeAnAnswer(random, schema, all, reference, List.copyOf(objects));
         everybodyInAnAllowedGroupIsAllowed(random, schema, check, reference, List.copyOf(objects));
         Statistics.collect(
                 allowed > 0 ? "some access" : "no access", text.contains(" - ") ? "with exclusion" : "without");
+    }
+
+    private static void rememberedAnswersChangeNothing(
+            Random random,
+            Schema schema,
+            List<Relationship> all,
+            ReferenceEvaluator reference,
+            List<ObjectRef> objects) {
+        ObjectRef user = new ObjectRef("user", "u" + (1 + random.nextInt(3)));
+        Map<SubjectSet, Explanation> kept = new HashMap<>();
+        Check.Memory memory = new Check.Memory() {
+            @Override
+            public Optional<Explanation> find(SubjectSet set) {
+                return Optional.ofNullable(kept.get(set));
+            }
+
+            @Override
+            public void keep(SubjectSet set, Explanation certain) {
+                kept.put(set, certain);
+            }
+        };
+        for (int i = 0; i < 30; i++) {
+            SubjectSet set = anySet(random, schema, objects);
+            Limits limits = random.nextBoolean() ? new Limits(1_000, 1_000_000) : new Limits(3, 12);
+            try {
+                assertThat(new Check(schema, new InMemory(all), limits)
+                                .check(set, new Subject.One(user), memory)
+                                .allowed())
+                        .as("%s@%s in %s", set, user, all)
+                        .isEqualTo(reference.contains(set, user));
+            } catch (LimitExceededException e) {
+                assertThat(limits.depth()).isEqualTo(3);
+            }
+        }
+        kept.forEach((set, answer) -> assertThat(answer.allowed())
+                .as("%s@%s in %s", set, user, all)
+                .isEqualTo(reference.contains(set, user)));
     }
 
     private static void smallLimitsNeverChangeAnAnswer(
