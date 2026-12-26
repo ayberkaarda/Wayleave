@@ -1,0 +1,97 @@
+.watch-bar {
+  flex-wrap: nowrap;
+  min-height: 3.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--lichen);
+}
+.watch-status {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.watch-action {
+  flex: none;
+  min-width: 7rem;
+}
+
+/* A plot with the lane in it while the stream runs, and an empty one while it does not. */
+.watch-dot {
+  flex: none;
+  align-self: baseline;
+  width: 0.875rem;
+  height: 0.875rem;
+  transform: translateY(0.0625rem);
+  border: 2px solid var(--slate);
+}
+.watch-dot.live {
+  border: 0;
+  background: linear-gradient(var(--forest) 0 5px, var(--mint) 5px 9px, var(--forest) 9px);
+}
+.watch-dot.connecting,
+.watch-dot.lost {
+  border-style: dashed;
+}
+
+.watch-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 4rem 1rem;
+  text-align: center;
+}
+
+.writes > li {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: 0.25rem 1.5rem;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid var(--lichen);
+}
+.writes > li:last-child {
+  border-bottom: 0;
+}
+.write-when {
+  display: grid;
+  align-content: start;
+}
+.write-changes {
+  display: grid;
+  gap: 0.25rem;
+}
+.write-changes > li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.write-changes > li > svg {
+  align-self: flex-start;
+  margin-top: 0.1875rem;
+}
+.change-word {
+  flex: none;
+  width: 4rem;
+  font-weight: 600;
+}
+.change-word.gone {
+  color: var(--slate);
+}
+
+@media (max-width: 56.24rem) {
+  .watch-bar {
+    align-items: flex-start;
+  }
+  .watch-status {
+    align-self: center;
+  }
+  .writes > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .write-when {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 1rem;
+  }
+}
