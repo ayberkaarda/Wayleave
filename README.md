@@ -9,7 +9,7 @@
 
 <p align="center">English | <a href="README.tr.md">Türkçe</a></p>
 
-> **Work in progress.** Phase 4 of 6 is done: relationships, a schema language with computed permissions, checks that explain their answer, consistency tokens, lists, relationships that expire, a stream of changes, gRPC and a Java client library. Of phase 5, the preview for schema changes and the audit log are there. Measurements, dashboards and the console follow. See the [plan](docs/architecture.md#phases).
+> **Work in progress.** Phase 4 of 6 is done: relationships, a schema language with computed permissions, checks that explain their answer, consistency tokens, lists, relationships that expire, a stream of changes, gRPC and a Java client library. Of phase 5, the preview for schema changes and the audit log are there, and so are metrics, traces and a dashboard. Load tests and the console follow. See the [plan](docs/architecture.md#phases).
 
 ## Quick start
 
@@ -109,7 +109,7 @@ grpcurl -plaintext -import-path api/src/main/proto -proto wayleave/v1/authorizat
 
 ## Documentation
 
-[Architecture](docs/architecture.md) and [decision records](docs/adr).
+[Architecture](docs/architecture.md), [operations](docs/operations.md) and [decision records](docs/adr).
 
 ## License
 
