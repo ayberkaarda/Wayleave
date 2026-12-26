@@ -35,7 +35,7 @@ Grafana is on http://localhost:3000 with a dashboard named Wayleave. Traces of c
 |---|---|---|
 | `wayleave.checks` | Checks by the source of the answer: `memory`, `shared` with the same question at the same time, or `evaluated` | The share from memory falls. Every write starts a new state, and answers belong to a state |
 | `wayleave.evaluation` | Time to work out an answer from the database | It rises: deeper nesting, larger groups or a slow database |
-| `wayleave.failures` | Refused and failed requests by the code that the client got | `unavailable`, `busy` or `internal_error` appear. Applications must deny access for these |
+| `wayleave.failures` | Refused and failed requests by the code that the client got | `unavailable`, `busy`, `state_expired` or `internal_error` appear. Applications must deny access for these |
 | `wayleave.changes`, `wayleave.expired` | Changes of relationships that clients asked for, and relationships that reached their end | |
 | `wayleave.watch.streams`, `wayleave.watch.events` | Open streams of this instance, and writes sent to them | Streams disappear: listeners do not come back |
 | `wayleave.history.deleted` | Relationships that no readable state contained any more | It stays at zero although relationships are deleted: the table only grows |
