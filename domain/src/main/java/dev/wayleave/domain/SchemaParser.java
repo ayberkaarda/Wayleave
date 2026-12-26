@@ -42,6 +42,8 @@ public final class SchemaParser {
     static final int MAX_TYPES = 200;
     static final int MAX_MEMBERS = 100;
     static final int MAX_NESTING = 20;
+    static final int MAX_PARTS = 100;
+    static final int MAX_PROBLEMS = 100;
 
     private static final Set<String> OPERATORS = Set.of("+", "&", "-");
 
@@ -58,6 +60,8 @@ public final class SchemaParser {
 
     private final List<Problem> problems = new ArrayList<>();
     private int next;
+    /** Names in the permission that is being read. */
+    private int parts;
 
     private SchemaParser(List<Token> tokens) {
         this.tokens = tokens;
@@ -83,14 +87,14 @@ public final class SchemaParser {
         while (!peek().text().isEmpty()) {
             type();
         }
-        SchemaRules.check(types, (place, message) -> problem(defined.get(place), message));
+        Set<Place> excluding = SchemaRules.check(types, (place, message) -> problem(defined.get(place), message));
         if (types.size() > MAX_TYPES) {
             problems.add(new Problem(1, 1, "A schema has at most %d types.".formatted(MAX_TYPES)));
         }
         if (!problems.isEmpty()) {
             throw new SchemaException(problems);
         }
-        return new Schema(types);
+        return new Schema(types, excluding);
     }
 
     private void type() {
@@ -111,7 +115,11 @@ public final class SchemaParser {
             } else if (skip("permission")) {
                 member = name("permission");
                 expect("=");
+                parts = 0;
                 definition = new Permission(expression(0));
+                if (parts > MAX_PARTS) {
+                    problem(member, "A permission has at most %d parts.".formatted(MAX_PARTS));
+                }
             } else {
                 throw syntax(peek(), "Expected \"relation\", \"permission\" or \"}\"");
             }
@@ -133,7 +141,7 @@ public final class SchemaParser {
             accepted.add(
                     new Accepted(type, skip("#") ? Optional.of(name("relation").text()) : Optional.empty()));
         } while (skip("|"));
-        return new Relation(List.copyOf(accepted));
+        return new Relation(accepted.stream().distinct().toList());
     }
 
     private Expression expression(int nesting) {
@@ -170,6 +178,7 @@ public final class SchemaParser {
             expect(")");
             return inner;
         }
+        parts++;
         String name = name("relation or permission").text();
         return skip("->") ? new Arrow(name, name("relation or permission").text()) : new Name(name);
     }
@@ -208,7 +217,9 @@ public final class SchemaParser {
     }
 
     private void problem(Token at, String message) {
-        problems.add(new Problem(at.line(), at.column(), message));
+        if (problems.size() < MAX_PROBLEMS) {
+            problems.add(new Problem(at.line(), at.column(), message));
+        }
     }
 
     private static SchemaException syntax(Token at, String expected) {

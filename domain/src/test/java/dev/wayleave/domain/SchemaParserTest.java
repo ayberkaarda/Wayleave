@@ -2,8 +2,10 @@ package dev.wayleave.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import dev.wayleave.domain.SchemaException.Problem;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -120,6 +122,30 @@ class SchemaParserTest {
                 .containsExactly("a#y excludes a#w, which depends on a#y again.");
         // Depending on itself is fine as long as nothing is excluded on the way.
         SchemaParser.parse("type a { relation p: a relation x: a permission z = x + p->z permission q = x - z }");
+    }
+
+    /** Many arrows over a relation with many types: as large as the text allows, and still quick. */
+    @Test
+    void aLargeSchemaIsValidatedQuickly() {
+        StringBuilder text = new StringBuilder("type a { relation r: a");
+        for (int i = 0; i < 190; i++) {
+            text.append(" | t").append(i);
+        }
+        for (int i = 0; i < 90; i++) {
+            text.append(" permission p%d = m".formatted(i)).append(" - r->m".repeat(60));
+        }
+        text.append(" relation m: a }");
+        for (int i = 0; i < 190; i++) {
+            text.append(" type t").append(i).append(" { relation m: a }");
+        }
+        assertThat(text.length()).isLessThan(SchemaParser.MAX_LENGTH);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> SchemaParser.parse(text.toString()));
+        assertThat(problems("type a { relation x: a permission y = x" + " + x".repeat(SchemaParser.MAX_PARTS) + " }"))
+                .extracting(Problem::message)
+                .containsExactly("A permission has at most 100 parts.");
+        assertThat(problems("type a { relation x: a permission y = x" + " + z->z".repeat(99) + " permission q = x"
+                        + " + z->z".repeat(99) + " }"))
+                .hasSize(SchemaParser.MAX_PROBLEMS);
     }
 
     @Test

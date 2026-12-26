@@ -1,9 +1,11 @@
 package dev.wayleave.domain;
 
+import dev.wayleave.domain.SchemaRules.Place;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The types of objects with their relations and permissions. Always valid: {@link SchemaParser} is the only way to get
@@ -35,8 +37,11 @@ public final class Schema {
     }
 
     private final Map<String, Map<String, Member>> types;
+    /** Members that depend on an exclusion. */
+    private final Set<Place> excluding;
 
-    Schema(Map<String, Map<String, Member>> types) {
+    Schema(Map<String, Map<String, Member>> types, Set<Place> excluding) {
+        this.excluding = Set.copyOf(excluding);
         this.types = Collections.unmodifiableMap(types);
     }
 
@@ -94,6 +99,18 @@ public final class Schema {
         return subject.set()
                 .map(this::problemWith)
                 .orElseGet(() -> types.containsKey(type) ? Optional.empty() : Optional.of(noType(type)));
+    }
+
+    /**
+     * Why the set cannot be checked for this subject, or empty if it can. A group can be allowed while one of its members
+     * is excluded, so a rule with an exclusion says nothing about everybody in a group.
+     */
+    public Optional<String> cannotAnswer(SubjectSet set, Subject subject) {
+        Place place = new Place(set.object().type(), set.relation());
+        return subject.set().isPresent() && excluding.contains(place)
+                ? Optional.of("%s excludes somebody, so it can only be checked for a single object and not for %s."
+                        .formatted(place, subject))
+                : Optional.empty();
     }
 
     private static String noType(String type) {

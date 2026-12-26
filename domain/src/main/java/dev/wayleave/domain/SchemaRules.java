@@ -14,6 +14,9 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,41 +33,106 @@ final class SchemaRules {
         }
     }
 
-    /** One member needs another to be known. {@code negated} if it asks who is not in it. */
-    private record Need(Place on, boolean negated) {}
-
     private final Map<String, Map<String, Member>> types;
     private final BiConsumer<Place, String> report;
-    private final Map<Place, List<Need>> needs = new HashMap<>();
+    /** What each member needs to be known, and whether it asks who is not in it. */
+    private final Map<Place, Map<Place, Boolean>> needs = new LinkedHashMap<>();
 
     private SchemaRules(Map<String, Map<String, Member>> types, BiConsumer<Place, String> report) {
         this.types = types;
         this.report = report;
     }
 
-    static void check(Map<String, Map<String, Member>> types, BiConsumer<Place, String> report) {
-        new SchemaRules(types, report).check();
+    /**
+     * Reports everything that is wrong.
+     *
+     * @return the members that depend on an exclusion, directly or through others
+     */
+    static Set<Place> check(Map<String, Map<String, Member>> types, BiConsumer<Place, String> report) {
+        return new SchemaRules(types, report).check();
     }
 
-    private void check() {
+    private Set<Place> check() {
         types.forEach((type, members) -> members.forEach((name, member) -> {
             Place place = new Place(type, name);
-            needs.put(place, new ArrayList<>());
+            needs.put(place, new LinkedHashMap<>());
             switch (member) {
                 case Relation relation -> relation.accepted().forEach(one -> accepted(place, one));
                 case Permission permission -> expression(place, permission.expression(), false);
             }
         }));
+        Map<Place, List<Place>> neededBy = new HashMap<>();
+        needs.forEach((place, all) -> all.keySet()
+                .forEach(on ->
+                        neededBy.computeIfAbsent(on, one -> new ArrayList<>()).add(place)));
         // Who is in a set may not depend on who is not in it: that has no answer, or more than one.
+        Map<Place, Integer> circles = circles(neededBy);
+        Set<Place> excluding = new LinkedHashSet<>();
         needs.forEach((place, all) -> {
-            for (Need need : all) {
-                if (need.negated() && reaches(need.on(), place)) {
-                    report.accept(
-                            place, "%s excludes %s, which depends on %s again.".formatted(place, need.on(), place));
+            all.forEach((on, negated) -> {
+                if (!negated) {
                     return;
                 }
-            }
+                excluding.add(place);
+                if (circles.get(on).equals(circles.get(place))) {
+                    report.accept(place, "%s excludes %s, which depends on %s again.".formatted(place, on, place));
+                }
+            });
         });
+        return reachable(excluding, neededBy);
+    }
+
+    /** Members that depend on each other get the same number. Takes time in proportion to the needs. */
+    private Map<Place, Integer> circles(Map<Place, List<Place>> neededBy) {
+        // Kosaraju's algorithm without recursion: a chain of members can be as long as the schema.
+        Set<Place> seen = new HashSet<>();
+        Deque<Place> finished = new ArrayDeque<>();
+        for (Place start : needs.keySet()) {
+            if (!seen.add(start)) {
+                continue;
+            }
+            Deque<Map.Entry<Place, Iterator<Place>>> path = new ArrayDeque<>();
+            path.push(Map.entry(start, needs.get(start).keySet().iterator()));
+            while (!path.isEmpty()) {
+                Iterator<Place> rest = path.element().getValue();
+                if (!rest.hasNext()) {
+                    finished.push(path.pop().getKey());
+                    continue;
+                }
+                Place next = rest.next();
+                if (seen.add(next)) {
+                    path.push(Map.entry(next, needs.get(next).keySet().iterator()));
+                }
+            }
+        }
+        Map<Place, Integer> circles = new HashMap<>();
+        int number = 0;
+        for (Place start : finished) {
+            Deque<Place> open = new ArrayDeque<>(List.of(start));
+            while (!open.isEmpty()) {
+                Place place = open.remove();
+                if (circles.putIfAbsent(place, number) == null) {
+                    open.addAll(neededBy.getOrDefault(place, List.of()).stream()
+                            .filter(one -> !circles.containsKey(one))
+                            .toList());
+                }
+            }
+            number++;
+        }
+        return circles;
+    }
+
+    private static Set<Place> reachable(Set<Place> from, Map<Place, List<Place>> steps) {
+        Set<Place> seen = new HashSet<>(from);
+        Deque<Place> open = new ArrayDeque<>(from);
+        while (!open.isEmpty()) {
+            for (Place next : steps.getOrDefault(open.remove(), List.of())) {
+                if (seen.add(next)) {
+                    open.add(next);
+                }
+            }
+        }
+        return seen;
     }
 
     private void accepted(Place place, Accepted accepted) {
@@ -110,26 +178,9 @@ final class SchemaRules {
 
     private void need(Place place, Place on, boolean negated) {
         if (types.get(on.type()).containsKey(on.member())) {
-            needs.get(place).add(new Need(on, negated));
+            needs.get(place).merge(on, negated, Boolean::logicalOr);
         } else {
             report.accept(place, "The type %s has no relation or permission %s.".formatted(on.type(), on.member()));
         }
-    }
-
-    private boolean reaches(Place from, Place to) {
-        Set<Place> seen = new HashSet<>(Set.of(from));
-        Deque<Place> open = new ArrayDeque<>(seen);
-        while (!open.isEmpty()) {
-            Place place = open.remove();
-            if (place.equals(to)) {
-                return true;
-            }
-            for (Need need : needs.getOrDefault(place, List.of())) {
-                if (seen.add(need.on())) {
-                    open.add(need.on());
-                }
-            }
-        }
-        return false;
     }
 }
