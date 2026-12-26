@@ -29,6 +29,23 @@ public final class Failures {
 
     private static final String FAILURES = "wayleave.failures";
 
+    /** Failures of the service, and refusals that somebody may want to see at once. */
+    private static final List<String> EXPECTED = List.of(
+            "busy",
+            "unavailable",
+            "state_expired",
+            "internal_error",
+            "unauthenticated",
+            "forbidden",
+            "limit_exceeded",
+            "invalid_request",
+            "invalid_token",
+            "invalid_schema",
+            "does_not_fit_schema",
+            "precondition_failed",
+            "schema_changed",
+            "cursor_expired");
+
     private Failures() {}
 
     public static ProblemDetail of(Exception failure) {
@@ -58,7 +75,7 @@ public final class Failures {
 
         @Override
         public void bindTo(MeterRegistry registry) {
-            for (String code : List.of("busy", "unavailable", "state_expired", "internal_error")) {
+            for (String code : EXPECTED) {
                 registry.counter(FAILURES, "code", code);
             }
         }
