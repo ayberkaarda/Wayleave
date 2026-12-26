@@ -1,6 +1,8 @@
 package dev.wayleave.relationships;
 
 import dev.wayleave.tenants.Revisions;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -22,8 +24,12 @@ public class Expiry {
     private final RelationshipStore store;
     private final Revisions revisions;
     private final TransactionTemplate transaction;
+    private final Counter expired;
 
-    Expiry(RelationshipStore store, Revisions revisions, TransactionTemplate transaction) {
+    Expiry(RelationshipStore store, Revisions revisions, TransactionTemplate transaction, MeterRegistry metrics) {
+        this.expired = Counter.builder("wayleave.expired")
+                .description("Relationships that were deleted because they had reached their end")
+                .register(metrics);
         this.store = store;
         this.revisions = revisions;
         this.transaction = transaction;
@@ -65,6 +71,8 @@ public class Expiry {
             }
             return count;
         });
-        return deleted == null ? 0 : deleted;
+        int count = deleted == null ? 0 : deleted;
+        expired.increment(count);
+        return count;
     }
 }

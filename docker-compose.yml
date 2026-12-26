@@ -57,6 +57,9 @@ services:
       WAYLEAVE_DB_PASSWORD: ${WAYLEAVE_DB_APP_PASSWORD:-app-change-me}
       WAYLEAVE_DB_POOL_SIZE: ${WAYLEAVE_DB_POOL_SIZE:-20}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+      # Set to true together with `--profile observability`.
+      WAYLEAVE_TELEMETRY: ${WAYLEAVE_TELEMETRY:-false}
+      WAYLEAVE_OTLP: http://telemetry:4318
     ports:
       - "127.0.0.1:${WAYLEAVE_PORT:-8080}:8080"
       - "127.0.0.1:${WAYLEAVE_GRPC_PORT:-9090}:9090"
@@ -69,6 +72,19 @@ services:
       timeout: 3s
       start_period: 40s
       retries: 20
+
+  # Grafana with stores for metrics and traces: docker compose --profile observability up
+  telemetry:
+    image: grafana/otel-lgtm:0.44.0
+    profiles: ["observability"]
+    healthcheck:
+      # The image brings the check itself, but gives up early on a busy computer.
+      start_period: 180s
+    ports:
+      - "127.0.0.1:${WAYLEAVE_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./deploy/grafana/wayleave.json:/otel-lgtm/grafana/conf/provisioning/dashboards/wayleave.json:ro
+      - ./deploy/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/wayleave.yaml:ro
 
 volumes:
   pgdata:

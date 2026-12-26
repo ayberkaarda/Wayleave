@@ -6,6 +6,9 @@ import dev.wayleave.tenants.ConsistencyToken;
 import dev.wayleave.tenants.Revisions;
 import dev.wayleave.tenants.State;
 import dev.wayleave.web.ApiException;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -55,10 +58,23 @@ public class WatchStreams {
     private final Revisions revisions;
     private final ApiKeys keys;
     private final WatchProperties properties;
+    private final Counter sent;
     private final Map<Long, Integer> open = new ConcurrentHashMap<>();
     private final CountDownLatch stopping = new CountDownLatch(1);
 
-    WatchStreams(History history, Revisions revisions, ApiKeys keys, WatchProperties properties) {
+    WatchStreams(
+            History history, Revisions revisions, ApiKeys keys, WatchProperties properties, MeterRegistry metrics) {
+        Gauge.builder(
+                        "wayleave.watch.streams",
+                        open,
+                        streams -> streams.values().stream()
+                                .mapToInt(Integer::intValue)
+                                .sum())
+                .description("Open streams of this instance")
+                .register(metrics);
+        this.sent = Counter.builder("wayleave.watch.events")
+                .description("Writes sent to listeners")
+                .register(metrics);
         this.history = history;
         this.revisions = revisions;
         this.keys = keys;
@@ -141,6 +157,7 @@ public class WatchStreams {
                         return;
                     }
                     listener.event(event);
+                    sent.increment();
                     last = event.revision();
                 }
                 shown = System.nanoTime();

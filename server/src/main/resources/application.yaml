@@ -89,6 +89,8 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+        grpc.server: true
+        wayleave.evaluation: true
   tracing:
     sampling:
       probability: ${WAYLEAVE_TRACE_SAMPLING:1.0}

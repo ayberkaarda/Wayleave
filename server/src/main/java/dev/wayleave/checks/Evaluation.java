@@ -16,8 +16,11 @@ import dev.wayleave.schemas.Schemas;
 import dev.wayleave.tenants.Revisions;
 import dev.wayleave.tenants.State;
 import dev.wayleave.web.ApiException;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.NavigableSet;
@@ -47,6 +50,10 @@ class Evaluation {
     private final Revisions revisions;
     private final CheckProperties properties;
     private final Cache<Question, Explanation> answers;
+    private final ObservationRegistry observations;
+    private final Counter fromMemory;
+    private final Counter shared;
+    private final Counter evaluated;
     private final Map<Question, CompletableFuture<Explanation>> running = new ConcurrentHashMap<>();
 
     Evaluation(
@@ -54,11 +61,16 @@ class Evaluation {
             RelationshipStore store,
             Revisions revisions,
             CheckProperties properties,
-            MeterRegistry metrics) {
+            MeterRegistry metrics,
+            ObservationRegistry observations) {
         this.schemas = schemas;
         this.store = store;
         this.revisions = revisions;
         this.properties = properties;
+        this.observations = observations;
+        this.fromMemory = answered(metrics, "memory");
+        this.shared = answered(metrics, "shared");
+        this.evaluated = answered(metrics, "evaluated");
         this.answers = CaffeineCacheMetrics.monitor(
                 metrics,
                 Caffeine.newBuilder()
@@ -69,20 +81,31 @@ class Evaluation {
                 "answers");
     }
 
+    private static Counter answered(MeterRegistry metrics, String source) {
+        return Counter.builder("wayleave.checks")
+                .description("Checks by where the answer came from, with those that lists needed")
+                .tag("source", source)
+                .register(metrics);
+    }
+
     /** The same question at the same moment is worked out once. */
     Explanation check(long tenant, State state, SubjectSet set, Subject subject) {
         Question question = new Question(tenant, state, set, subject);
         Explanation known = answers.getIfPresent(question);
         if (known != null) {
+            fromMemory.increment();
             return known;
         }
         CompletableFuture<Explanation> mine = new CompletableFuture<>();
         CompletableFuture<Explanation> other = running.putIfAbsent(question, mine);
         if (other != null) {
+            shared.increment();
             return join(other);
         }
         try {
-            mine.complete(evaluate(question));
+            evaluated.increment();
+            mine.complete(Observation.createNotStarted("wayleave.evaluation", observations)
+                    .observe(() -> evaluate(question)));
         } catch (Throwable e) {
             mine.completeExceptionally(e);
         } finally {
