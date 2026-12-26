@@ -9,7 +9,7 @@
 
 <p align="center"><a href="README.md">English</a> | Türkçe</p>
 
-> **Geliştirme sürüyor.** 6 fazın ikisi bitti: ilişkiler, hesaplanan izinleri olan şema dili ve yanıtını açıklayan kontrol. Tutarlılık belirteçleri, önbellek, listeleme ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
+> **Geliştirme sürüyor.** 6 fazın üçü bitti: ilişkiler, hesaplanan izinleri olan şema dili, yanıtını açıklayan kontrol, tutarlılık belirteçleri ve önbellek. Listeleme, istemci kitaplığı ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
 
 ## Hızlı başlangıç
 
@@ -50,13 +50,22 @@ curl localhost:8080/v1/check -H "$KEY" -H "$JSON" \
 Yanıt nedenini de söyler (boş alanlar burada gösterilmedi):
 
 ```json
-{"allowed": true, "revision": 2, "explanation": {
+{"allowed": true, "revision": 2, "token": "wt_...", "explanation": {
   "question": "document:roadmap#view", "rule": "parent->view - banned", "allowed": true, "because": [
     {"question": "document:roadmap#parent->view", "allowed": true, "path": ["document:roadmap#parent@folder:plans"], "because": [
       {"question": "folder:plans#view", "rule": "viewer", "allowed": true, "because": [
         {"question": "folder:plans#viewer", "allowed": true, "path": ["folder:plans#viewer@group:design#member", "group:design#member@user:anna"]}]}]},
     {"question": "document:roadmap#banned", "allowed": false}]}}
 ```
+
+Her yazma bir belirteç döndürür. Bu belirteci taşıyan kontrol, hangi sunucuda çalışırsa çalışsın ve bellekte ne olursa olsun daha eski bir durumu kullanmaz:
+
+```json
+{"resource": "document:roadmap", "permission": "view", "subject": "user:anna",
+ "consistency": {"mode": "AT_LEAST", "token": "wt_..."}}
+```
+
+`consistency` verilmezse kontrol en son durumu kullanır.
 
 ## Belgeler
 

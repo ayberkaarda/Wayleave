@@ -38,6 +38,14 @@ erDiagram
         int version
         text source
     }
+    tenant ||--o{ revision : has
+    tenant ||--o| horizon : has
+    revision {
+        timestamptz created_at
+    }
+    horizon {
+        bigint oldest_revision "that can still be read"
+    }
     relationship {
         text resource "type, ID and relation"
         text subject "type, ID and optional relation"
@@ -64,6 +72,20 @@ Every answer explains itself. A "yes" shows the parts of the rule that were need
 
 Limits apply to the relationships that are followed in a row, to the sets and arrows that one check looks at, and to rules within rules. A set that is reached again through another relation is looked at again and counts again. What the check has already proven is used at any depth. A check that reaches a limit fails with an error. It is never answered with "allowed", and also not with "denied", because neither is known.
 
+## Consistency and memory
+
+A check chooses which state may answer it, see [ADR-0006](adr/0006-consistency-is-chosen-per-question.md):
+
+| Mode | State | For |
+|---|---|---|
+| `FULL`, the default | The latest one | Everything, unless there is a reason |
+| `AT_LEAST` with a token | Not older than the write that returned the token | Content that was saved together with the token |
+| `MINIMIZE_LATENCY` | At most five seconds old, shared by all such checks | Lists and menus, where the action itself is checked again |
+
+Answers are kept in memory by tenant, revision, question and subject, also those that were found on the way. A committed revision never changes, so they are never out of date. Identical checks at the same moment are worked out once.
+
+Rows that only old states need are deleted after an hour. A check whose state was cleaned up while it was reading fails instead of answering, see [ADR-0007](adr/0007-old-states-are-forgotten.md).
+
 ## Tenants and keys
 
 Every request carries an API key that belongs to exactly one tenant. The tenant comes from the key, never from the request, and every query names it. Keys are 256 random bits; only their SHA-256 hash is stored. See [ADR-0003](adr/0003-tenants-and-api-keys.md).
@@ -72,7 +94,10 @@ Every request carries an API key that belongs to exactly one tenant. The tenant 
 
 | What happens | Result |
 |---|---|
-| The database is not reachable or too slow | Checks and writes fail with 503. Nothing is allowed from memory alone |
+| The database is not reachable or too slow | Checks and writes fail with 503. Nothing is allowed from memory alone, because every request looks up its key |
+| An instance has old answers in memory | They belong to old revisions, and a check for a newer one does not use them |
+| A state is cleaned up while a check reads it | The check fails with `state_expired` |
+| A token of another tenant or of a lost write | Refused with `invalid_token` |
 | Two writers change the same relationship | One waits for the other, then sees its result |
 | The process dies during a write | Nothing of the batch is visible, and its revision is given out again |
 | A relationship refers to itself through others | The walk ends, access only if another path grants it |
