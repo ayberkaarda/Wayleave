@@ -5,6 +5,8 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import dev.wayleave.tenants.Caller;
 import dev.wayleave.tenants.Caller.Latest;
 import dev.wayleave.tenants.ConsistencyToken;
+import dev.wayleave.tenants.Revisions;
+import java.time.Duration;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 
@@ -15,10 +17,14 @@ import org.springframework.stereotype.Component;
 @Component
 class Snapshots {
 
+    private static final long MAX_WAIT = Duration.ofSeconds(1).toNanos();
+
     private final Cache<Long, Latest> shared;
+    private final Revisions revisions;
     private final long maxStaleness;
 
-    Snapshots(CheckProperties properties) {
+    Snapshots(CheckProperties properties, Revisions revisions) {
+        this.revisions = revisions;
         this.maxStaleness = properties.maxStaleness().toNanos();
         this.shared = Caffeine.newBuilder()
                 .expireAfterWrite(properties.maxStaleness())
@@ -27,24 +33,36 @@ class Snapshots {
     }
 
     long choose(Caller caller, Consistency consistency) {
+        // The key is looked up when a request begins. If the rest of it was slow, that is too long ago.
+        Latest latest = System.nanoTime() - caller.latest().readAt() > MAX_WAIT
+                ? revisions.latest(caller.tenant())
+                : caller.latest();
         return switch (consistency.mode()) {
-            case FULL -> caller.latest().revision();
-            case AT_LEAST ->
-                shared(caller, ConsistencyToken.revision(caller, Objects.requireNonNull(consistency.token())));
-            case MINIMIZE_LATENCY -> shared(caller, 0);
+            case FULL -> latest.revision();
+            case MINIMIZE_LATENCY -> shared(caller.tenant(), latest, 0);
+            case AT_LEAST -> {
+                long wanted = ConsistencyToken.revision(caller.tenant(), Objects.requireNonNull(consistency.token()));
+                if (wanted > latest.revision()) {
+                    // The write may have ended after this request had begun.
+                    latest = revisions.latest(caller.tenant());
+                }
+                if (wanted > latest.revision()) {
+                    // Only possible if the database lost writes. The state that the client asks for does not exist.
+                    throw ConsistencyToken.invalid("The consistency token names a state that does not exist.");
+                }
+                yield shared(caller.tenant(), latest, wanted);
+            }
         };
     }
 
     /** The shared state if it is young enough and has the revision. If not, the latest state is shared from now on. */
-    private long shared(Caller caller, long atLeast) {
-        Latest latest = caller.latest();
-        long now = System.nanoTime();
-        Latest known = shared.getIfPresent(caller.tenant());
-        if (known != null && known.revision() >= atLeast && now - known.readAt() <= maxStaleness) {
+    private long shared(long tenant, Latest latest, long atLeast) {
+        Latest known = shared.getIfPresent(tenant);
+        if (known != null && known.revision() >= atLeast && System.nanoTime() - known.readAt() <= maxStaleness) {
             return known.revision();
         }
-        // A request can be slow between reading the revision and this line, so the later reading wins.
-        shared.asMap().merge(caller.tenant(), latest, (one, other) -> one.readAt() - other.readAt() > 0 ? one : other);
+        // Another request may have read the revision later than this one.
+        shared.asMap().merge(tenant, latest, (one, other) -> one.readAt() - other.readAt() > 0 ? one : other);
         return latest.revision();
     }
 }

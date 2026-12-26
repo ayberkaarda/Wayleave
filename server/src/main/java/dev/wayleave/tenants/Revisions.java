@@ -28,6 +28,17 @@ public class Revisions {
                 .single();
     }
 
+    /** The last committed revision, read now. */
+    public Caller.Latest latest(long tenant) {
+        long readAt = System.nanoTime();
+        return new Caller.Latest(
+                jdbc.sql("select revision from tenant where id = :tenant")
+                        .param("tenant", tenant)
+                        .query(Long.class)
+                        .single(),
+                readAt);
+    }
+
     /**
      * Takes the next revision and holds back all other writers of the tenant until the transaction ends, so revisions
      * become visible in their order. Must come before anything else that the write reads.

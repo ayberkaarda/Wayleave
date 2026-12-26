@@ -28,16 +28,12 @@ public final class ConsistencyToken {
                                 .array());
     }
 
-    /** The revision that the token names, which is not later than the latest one. */
-    public static long revision(Caller caller, String token) {
+    /** The revision that the token names. */
+    public static long revision(long tenant, String token) {
         ByteBuffer bytes = bytes(token);
         long revision = bytes.getLong();
-        if (revision < 0 || bytes.getLong() != mark(caller.tenant())) {
+        if (revision < 0 || bytes.getLong() != mark(tenant)) {
             throw invalid("This is not a consistency token of the tenant.");
-        }
-        if (revision > caller.latest().revision()) {
-            // Only possible if the database lost writes. The state that the client asks for does not exist.
-            throw invalid("The consistency token names a state that does not exist.");
         }
         return revision;
     }
@@ -56,7 +52,7 @@ public final class ConsistencyToken {
         throw invalid("This is not a consistency token.");
     }
 
-    private static ApiException invalid(String detail) {
+    public static ApiException invalid(String detail) {
         return new ApiException(HttpStatus.BAD_REQUEST, "invalid_token", detail);
     }
 
