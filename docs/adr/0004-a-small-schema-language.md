@@ -30,7 +30,7 @@ type document {
 }
 ```
 
-A relation is stored and names the subjects that it accepts. A permission is computed: `+` is "in one of them", `&` is "in all of them", `-` is "but not in", and `parent->view` is "has `view` on the parent". See [ADR-0005](0005-permissions-and-cycles.md) for what the rules may not do. The parser and the validation are in `domain` and know nothing but this language: no expressions, no functions, no references to anything outside of the text. Every error names line and column, and all errors of the validation are reported at once.
+A relation is stored and names the subjects that it accepts. A permission is computed: `+` is "in one of them", `&` is "in all of them", `-` is "but not in", and `parent->view` is "has `view` on the parent". See [ADR-0005](0005-permissions-and-cycles.md) for what the rules may not do. The parser and the validation are in `domain` and know nothing but this language: no expressions, no functions, no references to anything outside of the text. Every error names line and column, and the validation reports up to 100 errors at once. Of a name that is defined twice only the first definition is validated.
 
 ## Alternatives
 

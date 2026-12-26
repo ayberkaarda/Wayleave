@@ -62,7 +62,7 @@ Permissions follow their rule: union, intersection, exclusion, and the same ques
 
 Every answer explains itself. A "yes" shows the parts of the rule that were needed and the relationships that lead to the subject. A "no" shows what did not hold, or who excluded the subject. An explanation has at most 200 parts and says so if something was left out. `expand` turns the question around and shows everybody behind a permission as a tree.
 
-Limits apply to the depth and to the number of sets of one check. A check that reaches a limit fails with an error. It is never answered with "allowed", and also not with "denied", because neither is known.
+Limits apply to the relationships that are followed in a row, to the sets and arrows that one check looks at, and to rules within rules. A set that is reached again through another relation is looked at again and counts again. What the check has already proven is used at any depth. A check that reaches a limit fails with an error. It is never answered with "allowed", and also not with "denied", because neither is known.
 
 ## Tenants and keys
 
