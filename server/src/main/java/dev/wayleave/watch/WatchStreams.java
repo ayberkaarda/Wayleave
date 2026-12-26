@@ -97,26 +97,41 @@ class WatchStreams implements SmartLifecycle {
             if (state.isEmpty()) {
                 return;
             }
-            while (last < state.get().revision()) {
-                List<WatchEvent> events = history.after(caller.tenant(), last);
+            long latest = state.get().revision();
+            long asked = System.nanoTime();
+            if (last < latest) {
+                List<WatchEvent> events = history.after(caller.tenant(), last, latest);
                 // Asked after reading: a client that was too slow for the clean-up must not miss anything unnoticed.
                 if (events.isEmpty() || !history.isComplete(caller.tenant(), last)) {
                     return;
                 }
                 for (WatchEvent event : events) {
+                    // A slow listener must not get anything long after its key was revoked.
+                    if (System.nanoTime() - asked > properties.pollInterval().toNanos()) {
+                        if (keys.stateFor(caller).isEmpty()) {
+                            return;
+                        }
+                        asked = System.nanoTime();
+                    }
+                    if (stop.getCount() == 0) {
+                        return;
+                    }
                     listener.event(event);
                     last = event.revision();
                 }
                 shown = System.nanoTime();
-                if (stop.getCount() == 0) {
-                    return;
+                if (last < latest) {
+                    continue;
                 }
             }
             if (System.nanoTime() - shown > properties.positionInterval().toNanos()) {
                 listener.position(last);
                 shown = System.nanoTime();
             }
-        } while (!stop.await(properties.pollInterval().toMillis(), TimeUnit.MILLISECONDS));
+            if (stop.await(properties.pollInterval().toMillis(), TimeUnit.MILLISECONDS)) {
+                return;
+            }
+        } while (stop.getCount() > 0);
     }
 
     @Override

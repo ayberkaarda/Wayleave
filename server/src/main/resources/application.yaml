@@ -1,4 +1,7 @@
 spring:
+  lifecycle:
+    # A stream whose listener does not read would hold back the end for longer. Docker waits ten seconds.
+    timeout-per-shutdown-phase: 8s
   application:
     name: wayleave
   threads:

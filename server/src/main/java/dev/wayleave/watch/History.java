@@ -32,11 +32,11 @@ class History {
     }
 
     /**
-     * The next writes after a revision, or none if there are none yet. The caller must ask {@link #isComplete}
+     * The next writes after a revision, none of them later than {@code latest}. The caller must ask {@link #isComplete}
      * afterwards.
      */
-    List<WatchEvent> after(long tenant, long revision) {
-        List<Taken> writes = revisions.after(tenant, revision, BATCH);
+    List<WatchEvent> after(long tenant, long revision, long latest) {
+        List<Taken> writes = revisions.after(tenant, revision, (int) Math.min(BATCH, latest - revision));
         if (writes.isEmpty()) {
             return List.of();
         }
