@@ -12,16 +12,16 @@ import org.jspecify.annotations.Nullable;
  * @param token names the state after the write, for checks and to go on from here
  * @param schemaVersion the version that the write put in force, or null
  */
-record WatchEvent(
+public record WatchEvent(
         long revision, String token, Instant at, @Nullable Integer schemaVersion, List<Change> changes) {
 
-    enum Operation {
+    public enum Operation {
         CREATED,
         DELETED
     }
 
     /** Within one event deletions come first. */
-    record Change(
+    public record Change(
             Operation operation,
             Relationship relationship,
             @Nullable Instant expiresAt) {}

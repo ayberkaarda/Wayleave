@@ -2,6 +2,8 @@ package dev.wayleave.watch;
 
 import dev.wayleave.tenants.ApiKeys;
 import dev.wayleave.tenants.Caller;
+import dev.wayleave.tenants.ConsistencyToken;
+import dev.wayleave.tenants.Revisions;
 import dev.wayleave.tenants.State;
 import dev.wayleave.web.ApiException;
 import java.io.IOException;
@@ -11,9 +13,11 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.SmartLifecycle;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -24,12 +28,12 @@ import org.springframework.transaction.CannotCreateTransactionException;
  * database is away. The client goes on from the last position that it has seen.
  */
 @Component
-class WatchStreams implements SmartLifecycle {
+public class WatchStreams {
 
     private static final Logger LOG = LoggerFactory.getLogger(WatchStreams.class);
 
     /** The other end of a stream. Fails if nobody is there any more. */
-    interface Listener {
+    public interface Listener {
 
         void event(WatchEvent event) throws IOException;
 
@@ -40,20 +44,24 @@ class WatchStreams implements SmartLifecycle {
     }
 
     private final History history;
+    private final Revisions revisions;
     private final ApiKeys keys;
     private final WatchProperties properties;
     private final Map<Long, Integer> open = new ConcurrentHashMap<>();
-    private volatile CountDownLatch stopping = new CountDownLatch(1);
-    private volatile boolean running;
+    private final CountDownLatch stopping = new CountDownLatch(1);
 
-    WatchStreams(History history, ApiKeys keys, WatchProperties properties) {
+    WatchStreams(History history, Revisions revisions, ApiKeys keys, WatchProperties properties) {
         this.history = history;
+        this.revisions = revisions;
         this.keys = keys;
         this.properties = properties;
     }
 
-    /** Sends everything after the revision on a thread of its own. */
-    void start(Caller caller, long after, Listener listener) {
+    /**
+     * Sends everything after the state that a token names on a thread of its own, or all from now on without a token.
+     */
+    public void start(Caller caller, @Nullable String token, Listener listener) {
+        long after = token == null ? caller.latest().state().revision() : revision(caller, token);
         if (!history.isComplete(caller.tenant(), after)) {
             throw new ApiException(
                     HttpStatus.GONE,
@@ -83,12 +91,20 @@ class WatchStreams implements SmartLifecycle {
         });
     }
 
+    private long revision(Caller caller, String token) {
+        long revision = ConsistencyToken.state(caller.tenant(), token).revision();
+        if (revision > caller.latest().state().revision()
+                && revision > revisions.latest(caller.tenant()).state().revision()) {
+            throw ConsistencyToken.invalid("The consistency token names a state that does not exist.");
+        }
+        return revision;
+    }
+
     private void close(Caller caller) {
         open.computeIfPresent(caller.tenant(), (tenant, count) -> count == 1 ? null : count - 1);
     }
 
     private void follow(Caller caller, long after, Listener listener) throws IOException, InterruptedException {
-        CountDownLatch stop = stopping;
         long last = after;
         listener.position(last);
         long shown = System.nanoTime();
@@ -113,7 +129,7 @@ class WatchStreams implements SmartLifecycle {
                         }
                         asked = System.nanoTime();
                     }
-                    if (stop.getCount() == 0) {
+                    if (stopping.getCount() == 0) {
                         return;
                     }
                     listener.event(event);
@@ -128,32 +144,15 @@ class WatchStreams implements SmartLifecycle {
                 listener.position(last);
                 shown = System.nanoTime();
             }
-            if (stop.await(properties.pollInterval().toMillis(), TimeUnit.MILLISECONDS)) {
+            if (stopping.await(properties.pollInterval().toMillis(), TimeUnit.MILLISECONDS)) {
                 return;
             }
-        } while (stop.getCount() > 0);
+        } while (stopping.getCount() > 0);
     }
 
-    @Override
-    public void start() {
-        stopping = new CountDownLatch(1);
-        running = true;
-    }
-
-    @Override
-    public void stop() {
+    /** Before the servers, which wait for open calls when they stop. */
+    @EventListener(ContextClosedEvent.class)
+    void stop() {
         stopping.countDown();
-        running = false;
-    }
-
-    @Override
-    public boolean isRunning() {
-        return running;
-    }
-
-    /** Before the web server, which waits for open requests when it stops. */
-    @Override
-    public int getPhase() {
-        return Integer.MAX_VALUE;
     }
 }
