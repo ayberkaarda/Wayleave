@@ -67,7 +67,7 @@ class AuditLog {
         add(where, values, " and a.actor = :actor", "actor", filter.actor());
         add(where, values, " and a.id < :cursor", "cursor", cursor);
         if (filter.action() != null) {
-            // The name of a constant and not a parameter, or the index for rare actions could not be used.
+            // The name of a constant and not a parameter, or the index for actions could not be used.
             where.append(" and a.action = '").append(filter.action().name()).append('\'');
         }
         return jdbc.sql("""

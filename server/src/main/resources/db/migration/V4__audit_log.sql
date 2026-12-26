@@ -4,7 +4,8 @@ create table audit_log (
     tenant_id  bigint      not null references tenant,
     -- In the order of time, and without telling a tenant how much others do.
     id         uuid        not null default uuidv7(),
-    at         timestamptz not null default now(),
+    -- Not the start of the transaction, which may have waited for others before its turn.
+    at         timestamptz not null default clock_timestamp(),
     -- The key, or what the service does by itself.
     actor      text        not null check (actor ~ '^key_[0-9a-f]{16}$' or actor in ('expiry', 'operator')),
     action     text        not null check (action in ('RELATIONSHIP_CREATED', 'RELATIONSHIP_DELETED',
@@ -23,8 +24,8 @@ create table audit_log (
 create index audit_log_resource on audit_log (tenant_id, resource, id) where resource is not null;
 create index audit_log_subject on audit_log (tenant_id, subject, id) where subject is not null;
 create index audit_log_actor on audit_log (tenant_id, actor, id);
-create index audit_log_rare on audit_log (tenant_id, action, id)
-    where action not in ('RELATIONSHIP_CREATED', 'RELATIONSHIP_DELETED');
+-- Everything that was deleted was created before, so among all entries creations are never hard to find.
+create index audit_log_action on audit_log (tenant_id, action, id) where action <> 'RELATIONSHIP_CREATED';
 
 create function audit_actor() returns text
     language plpgsql stable set search_path = pg_catalog, public as
@@ -75,6 +76,20 @@ end
 $$;
 create trigger audit_schema after insert on schema_version
     for each row execute function audit_schema();
+
+-- Otherwise a key could come back to life, and the log would call that a revocation.
+create function revoked_is_final() returns trigger
+    language plpgsql set search_path = pg_catalog, public as
+$$
+begin
+    if old.revoked_at is not null or new.revoked_at is null then
+        raise exception 'a key can only be revoked, and only once' using errcode = 'integrity_constraint_violation';
+    end if;
+    return new;
+end
+$$;
+create trigger revoked_is_final before update on api_key
+    for each row execute function revoked_is_final();
 
 create function audit_key() returns trigger
     language plpgsql security definer set search_path = pg_catalog, public as

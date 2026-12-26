@@ -6,6 +6,7 @@ import dev.wayleave.audit.AuditLog.Filter;
 import dev.wayleave.tenants.Caller;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -36,9 +37,9 @@ class AuditController {
     @GetMapping("/v1/audit")
     Page entries(
             @AuthenticationPrincipal Caller caller,
-            @RequestParam @Nullable String resource,
-            @RequestParam @Nullable String subject,
-            @RequestParam @Nullable String actor,
+            @RequestParam @Nullable @Pattern(regexp = "\\P{Cntrl}*") String resource,
+            @RequestParam @Nullable @Pattern(regexp = "\\P{Cntrl}*") String subject,
+            @RequestParam @Nullable @Pattern(regexp = "\\P{Cntrl}*") String actor,
             @RequestParam @Nullable Action action,
             @RequestParam @Nullable UUID cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
