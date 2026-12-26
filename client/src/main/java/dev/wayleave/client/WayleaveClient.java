@@ -11,6 +11,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -18,8 +19,13 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -32,9 +38,14 @@ public final class WayleaveClient {
     /** The service shows a position every 15 seconds, so after this time the connection is dead. */
     private static final Duration SILENCE = Duration.ofSeconds(45);
 
+    private static final Pattern HEADER = Pattern.compile("[\\x21-\\x7e]+");
+    private static final String UNEXPECTED = "unexpected_response";
+    private static final int OK = 200;
+    private static final int TOO_MANY_REQUESTS = 429;
+    private static final int SERVER_ERROR = 500;
     private static final Duration LONGEST_PAUSE = Duration.ofSeconds(10);
 
-    private final URI service;
+    private final String service;
     private final String key;
     private final Duration timeout;
     private final HttpClient http;
@@ -48,10 +59,18 @@ public final class WayleaveClient {
     /**
      * Connects with a timeout of your choice.
      *
-     * @param service for example {@code https://wayleave.internal:8080}
+     * @param service for example {@code https://wayleave.internal:8080}, with a path if the service is behind one
+     * @param timeout for a whole call, from connecting to the end of the answer
      */
     public WayleaveClient(URI service, String key, Duration timeout) {
-        this.service = service;
+        if (service.getHost() == null || service.getRawQuery() != null || service.getRawFragment() != null) {
+            throw new IllegalArgumentException("Not the address of a service: " + service);
+        }
+        if (!HEADER.matcher(key).matches()) {
+            // Not with the key in the message, because messages end up in logs.
+            throw new IllegalArgumentException("The API key is empty or has characters that no key has");
+        }
+        this.service = service.toString().replaceFirst("/+$", "");
         this.key = key;
         this.timeout = timeout;
         this.http = HttpClient.newBuilder()
@@ -80,27 +99,24 @@ public final class WayleaveClient {
     }
 
     public Decision check(String resource, String permission, String subject, Consistency consistency) {
-        JsonNode answer = post(
+        return post(
                 "/v1/check",
                 Map.of(
                         "resource", resource,
                         "permission", permission,
                         "subject", subject,
-                        "consistency", consistency.json()));
-        return new Decision(
-                answer.required("allowed").booleanValue(),
-                answer.required("token").stringValue());
+                        "consistency", consistency.json()),
+                answer -> new Decision(
+                        answer.required("allowed").booleanValue(),
+                        answer.required("token").stringValue()));
     }
 
     /** Makes all changes or none, and returns the token of the new state. */
     public String write(Change... changes) {
         return post(
-                        "/v1/relationships/write",
-                        Map.of(
-                                "changes",
-                                Arrays.stream(changes).map(Change::json).toList()))
-                .required("token")
-                .stringValue();
+                "/v1/relationships/write",
+                Map.of("changes", Arrays.stream(changes).map(Change::json).toList()),
+                answer -> answer.required("token").stringValue());
     }
 
     /** The objects of a type that the subject has the permission on. {@code cursor} is null for the first page. */
@@ -118,10 +134,11 @@ public final class WayleaveClient {
         if (cursor != null) {
             body.put("cursor", cursor);
         }
-        JsonNode page = post(path, body);
-        List<String> items = new ArrayList<>();
-        page.required("items").forEach(item -> items.add(item.stringValue()));
-        return new Page(items, text(page, "nextCursor"));
+        return post(path, body, page -> {
+            List<String> items = new ArrayList<>();
+            page.required("items").forEach(item -> items.add(item.stringValue()));
+            return new Page(items, text(page, "nextCursor"));
+        });
     }
 
     /**
@@ -140,8 +157,10 @@ public final class WayleaveClient {
             String before = position.token;
             try {
                 follow(position, handler);
+            } catch (HandlerFailed e) {
+                throw e.failure;
             } catch (WayleaveException e) {
-                if (e.status() >= 400 && e.status() < 500 && e.status() != 429) {
+                if (e.status() != TOO_MANY_REQUESTS && e.status() < SERVER_ERROR) {
                     throw e;
                 }
             } catch (IOException e) {
@@ -161,60 +180,111 @@ public final class WayleaveClient {
         }
     }
 
+    /** Keeps what the handler throws apart from failures of the connection, which are tried again. */
+    private static final class HandlerFailed extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final RuntimeException failure;
+
+        HandlerFailed(RuntimeException failure) {
+            super(failure);
+            this.failure = failure;
+        }
+    }
+
+    /** Closes a stream that says nothing for too long. A handler may take as long as it wants. */
+    private static final class Guard {
+
+        private final InputStream stream;
+        private volatile long heard = System.nanoTime();
+        private volatile boolean handling;
+
+        Guard(InputStream stream) {
+            this.stream = stream;
+        }
+
+        void run() {
+            try {
+                while (handling || System.nanoTime() - heard < SILENCE.toNanos()) {
+                    Thread.sleep(1_000);
+                }
+                stream.close();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (IOException e) {
+                // It is closed one way or the other, and the reader finds out.
+            }
+        }
+
+        void heard() {
+            heard = System.nanoTime();
+        }
+
+        void handle(Consumer<WatchEvent> handler, WatchEvent event) {
+            handling = true;
+            try {
+                handler.accept(event);
+            } catch (RuntimeException e) {
+                throw new HandlerFailed(e);
+            } finally {
+                heard();
+                handling = false;
+            }
+        }
+    }
+
     private void follow(Position position, Consumer<WatchEvent> handler) throws IOException, InterruptedException {
         String query =
                 position.token == null ? "" : "?after=" + URLEncoder.encode(position.token, StandardCharsets.UTF_8);
-        HttpResponse<InputStream> response = http.send(
+        HttpResponse<InputStream> response = send(
                 request("/v1/watch" + query)
                         .header("Accept", "text/event-stream")
                         .build(),
                 HttpResponse.BodyHandlers.ofInputStream());
         try (InputStream stream = response.body()) {
-            if (response.statusCode() != 200) {
-                throw problem(response.statusCode(), stream.readAllBytes());
-            }
-            AtomicLong heard = new AtomicLong(System.nanoTime());
-            Thread guard = Thread.ofVirtual().start(() -> closeWhenSilent(stream, heard));
+            Guard guard = new Guard(stream);
+            Thread guarding = Thread.ofVirtual().start(guard::run);
             try {
+                if (response.statusCode() != OK) {
+                    throw problem(response.statusCode(), stream.readAllBytes());
+                }
+                String type = response.headers().firstValue("Content-Type").orElse("");
+                if (!type.startsWith("text/event-stream")) {
+                    throw new WayleaveException(OK, UNEXPECTED, "Not a stream of events but " + type);
+                }
                 read(
                         new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8)),
-                        heard,
+                        guard,
                         position,
                         handler);
             } finally {
-                guard.interrupt();
+                guarding.interrupt();
             }
         }
     }
 
-    private static void closeWhenSilent(InputStream stream, AtomicLong heard) {
-        try {
-            while (System.nanoTime() - heard.get() < SILENCE.toNanos()) {
-                Thread.sleep(1_000);
-            }
-            stream.close();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (IOException e) {
-            // It is closed one way or the other, and the reader finds out.
-        }
-    }
-
-    private void read(BufferedReader lines, AtomicLong heard, Position position, Consumer<WatchEvent> handler)
+    private void read(BufferedReader lines, Guard guard, Position position, Consumer<WatchEvent> handler)
             throws IOException, InterruptedException {
+        String name = "";
         StringBuilder data = new StringBuilder();
         String line = lines.readLine();
         while (line != null) {
-            heard.set(System.nanoTime());
-            if (line.startsWith("data:")) {
+            guard.heard();
+            if (line.startsWith("event:")) {
+                name = line.substring("event:".length()).strip();
+            } else if (line.startsWith("data:")) {
                 data.append(line, "data:".length(), line.length());
-            } else if (line.isEmpty() && !data.isEmpty()) {
-                WatchEvent event = event(parse(data.toString()));
+            } else if (line.isEmpty()) {
+                // Others may come with a later version of the service.
+                boolean write = name.equals("write");
+                if (write || name.equals("position")) {
+                    WatchEvent event = decode(data.toString(), json -> event(json, write));
+                    guard.handle(handler, event);
+                    position.token = event.token();
+                }
+                name = "";
                 data.setLength(0);
-                handler.accept(event);
-                position.token = event.token();
-                // A slow handler is not a silent connection.
-                heard.set(System.nanoTime());
             }
             if (Thread.interrupted()) {
                 throw new InterruptedException();
@@ -223,21 +293,31 @@ public final class WayleaveClient {
         }
     }
 
-    private static WatchEvent event(JsonNode event) {
+    private static WatchEvent event(JsonNode event, boolean write) {
         List<RelationshipChange> changes = new ArrayList<>();
-        event.path("changes")
-                .forEach(change -> changes.add(new RelationshipChange(
-                        change.required("operation").stringValue().equals("CREATED"),
-                        change.required("relationship").stringValue(),
-                        time(change, "expiresAt"))));
+        if (write) {
+            event.required("changes")
+                    .forEach(change -> changes.add(new RelationshipChange(
+                            created(change.required("operation").stringValue()),
+                            change.required("relationship").stringValue(),
+                            time(change, "expiresAt"))));
+        }
         return new WatchEvent(
                 event.required("revision").longValue(),
                 event.required("token").stringValue(),
-                time(event, "at"),
+                write ? Instant.parse(event.required("at").stringValue()) : null,
                 event.path("schemaVersion").isNumber()
                         ? event.path("schemaVersion").intValue()
                         : null,
                 List.copyOf(changes));
+    }
+
+    private static boolean created(String operation) {
+        return switch (operation) {
+            case "CREATED" -> true;
+            case "DELETED" -> false;
+            default -> throw new IllegalArgumentException("Unknown operation " + operation);
+        };
     }
 
     private static @Nullable Instant time(JsonNode json, String field) {
@@ -250,18 +330,17 @@ public final class WayleaveClient {
         return value.isString() ? value.stringValue() : null;
     }
 
-    private JsonNode post(String path, Map<String, Object> body) {
+    private <T> T post(String path, Map<String, Object> body, Function<JsonNode, T> answer) {
         HttpRequest request = request(path)
-                .timeout(timeout)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
                 .build();
         try {
-            HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode() != 200) {
+            HttpResponse<byte[]> response = send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() != OK) {
                 throw problem(response.statusCode(), response.body());
             }
-            return parse(new String(response.body(), StandardCharsets.UTF_8));
+            return decode(new String(response.body(), StandardCharsets.UTF_8), answer);
         } catch (IOException e) {
             throw new WayleaveException("The service did not answer", e);
         } catch (InterruptedException e) {
@@ -270,11 +349,31 @@ public final class WayleaveClient {
         }
     }
 
-    private JsonNode parse(String text) {
+    /**
+     * Waits until the body handler is done. The timeout of {@link HttpRequest} is not used, because it depends on the
+     * Java version whether that one ends with the headers.
+     */
+    private <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler)
+            throws IOException, InterruptedException {
+        CompletableFuture<HttpResponse<T>> response = http.sendAsync(request, handler);
         try {
-            return json.readTree(text);
-        } catch (JacksonException e) {
-            throw new WayleaveException("The service sent something else than JSON", e);
+            return response.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (ExecutionException e) {
+            throw new IOException(e.getCause());
+        } catch (TimeoutException e) {
+            throw new IOException("No answer within " + timeout, e);
+        } finally {
+            // Does nothing if the response is there.
+            response.cancel(true);
+        }
+    }
+
+    /** Anything that is not exactly what the service says is no answer. */
+    private <T> T decode(String text, Function<JsonNode, T> reader) {
+        try {
+            return reader.apply(json.readTree(text));
+        } catch (JacksonException | IllegalArgumentException | DateTimeException e) {
+            throw new WayleaveException(OK, UNEXPECTED, "The answer does not come from the service: " + e.getMessage());
         }
     }
 
@@ -292,6 +391,6 @@ public final class WayleaveClient {
     }
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(service.resolve(path)).header("Authorization", "Bearer " + key);
+        return HttpRequest.newBuilder(URI.create(service + path)).header("Authorization", "Bearer " + key);
     }
 }

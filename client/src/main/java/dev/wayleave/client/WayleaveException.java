@@ -3,7 +3,7 @@ package dev.wayleave.client;
 /**
  * There is no answer. Never treat this as "allowed".
  *
- * <p>After a write nobody knows whether it happened unless {@link #status} is between 400 and 499.
+ * <p>After a write nobody knows whether it happened unless {@link #status} is between 300 and 499.
  */
 public final class WayleaveException extends RuntimeException {
 

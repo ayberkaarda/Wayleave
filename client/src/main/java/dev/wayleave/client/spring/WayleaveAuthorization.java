@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.AuthorizationServiceException;
 import org.springframework.security.access.PermissionEvaluator;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -18,7 +19,7 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
  * Answers {@code hasPermission(...)} in annotations and rules for URLs by asking Wayleave.
  *
  * <p>Without an answer it throws an {@link AuthorizationServiceException}, which Spring Security treats as "access
- * denied". Returning false would not be safe: {@code !hasPermission(...)} would turn it into "allowed".
+ * denied". The same happens if nobody has signed in. Returning false would not be safe: {@code !hasPermission(...)} would turn it into "allowed".
  */
 public final class WayleaveAuthorization implements PermissionEvaluator {
 
@@ -48,7 +49,12 @@ public final class WayleaveAuthorization implements PermissionEvaluator {
 
     /** For {@code hasPermission(#id, 'document', 'view')}. */
     @Override
-    public boolean hasPermission(Authentication authentication, Serializable id, String type, Object permission) {
+    public boolean hasPermission(
+            Authentication authentication, @Nullable Serializable id, String type, Object permission) {
+        if (id == null) {
+            // As text it would be the object "null", which nobody meant.
+            throw new AuthorizationServiceException("There is no ID to ask about");
+        }
         return check(authentication, type + ":" + id, permission);
     }
 
@@ -74,13 +80,12 @@ public final class WayleaveAuthorization implements PermissionEvaluator {
     }
 
     private boolean check(@Nullable Authentication authentication, String resource, Object permission) {
-        if (authentication == null) {
-            return false;
-        }
         try {
-            String subject = subjects.of(authentication);
-            return subject != null
-                    && client.check(resource, permission.toString(), subject).allowed();
+            String subject = authentication == null ? null : subjects.of(authentication);
+            if (subject == null) {
+                throw new AccessDeniedException("Nobody has signed in");
+            }
+            return client.check(resource, permission.toString(), subject).allowed();
         } catch (WayleaveException | IllegalArgumentException e) {
             throw new AuthorizationServiceException("Wayleave could not answer: " + e.getMessage(), e);
         }
