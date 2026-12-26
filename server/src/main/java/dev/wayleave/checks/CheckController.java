@@ -2,6 +2,7 @@ package dev.wayleave.checks;
 
 import dev.wayleave.domain.Explanation;
 import dev.wayleave.domain.ObjectRef;
+import dev.wayleave.domain.Place;
 import dev.wayleave.domain.Schema;
 import dev.wayleave.domain.Subject;
 import dev.wayleave.domain.SubjectSet;
@@ -9,6 +10,7 @@ import dev.wayleave.domain.SubjectTree;
 import dev.wayleave.schemas.Schemas;
 import dev.wayleave.tenants.Caller;
 import dev.wayleave.tenants.ConsistencyToken;
+import dev.wayleave.tenants.State;
 import dev.wayleave.web.ApiException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -56,29 +58,36 @@ class CheckController {
     /** Whether the subject has the permission on the resource, and why. */
     @PostMapping("/v1/check")
     CheckResponse check(@AuthenticationPrincipal Caller caller, @Valid @RequestBody CheckRequest request) {
-        long revision = revision(caller, request.consistency());
-        Schema schema = schemas.atCommitted(caller.tenant(), revision);
+        State state = state(caller, request.consistency());
+        Schema schema = schemas.atCommitted(caller.tenant(), state.revision());
         SubjectSet resource = new SubjectSet(request.resource(), request.permission());
         refuse("not_in_schema", schema.problemWith(resource).or(() -> schema.problemWith(request.subject())));
-        refuse("single_subject_needed", schema.cannotAnswer(resource, request.subject()));
-        Explanation explanation = evaluation.check(caller.tenant(), revision, resource, request.subject());
+        refuse(
+                "single_subject_needed",
+                schema.cannotAnswer(new Place(resource.object().type(), resource.relation()), request.subject()));
+        Explanation explanation = evaluation.check(caller.tenant(), state, resource, request.subject());
         return new CheckResponse(
-                explanation.allowed(), revision, ConsistencyToken.of(caller.tenant(), revision), explanation);
+                explanation.allowed(),
+                state.revision(),
+                ConsistencyToken.of(caller.tenant(), state.revision()),
+                explanation);
     }
 
     /** Everybody who has the permission on the resource, and through what. */
     @PostMapping("/v1/expand")
     ExpandResponse expand(@AuthenticationPrincipal Caller caller, @Valid @RequestBody ExpandRequest request) {
-        long revision = revision(caller, request.consistency());
+        State state = state(caller, request.consistency());
         SubjectSet resource = new SubjectSet(request.resource(), request.permission());
-        refuse("not_in_schema", schemas.atCommitted(caller.tenant(), revision).problemWith(resource));
+        refuse(
+                "not_in_schema",
+                schemas.atCommitted(caller.tenant(), state.revision()).problemWith(resource));
         return new ExpandResponse(
-                revision,
-                ConsistencyToken.of(caller.tenant(), revision),
-                evaluation.expand(caller.tenant(), revision, resource));
+                state.revision(),
+                ConsistencyToken.of(caller.tenant(), state.revision()),
+                evaluation.expand(caller.tenant(), state, resource));
     }
 
-    private long revision(Caller caller, @Nullable Consistency consistency) {
+    private State state(Caller caller, @Nullable Consistency consistency) {
         return snapshots.choose(caller, consistency == null ? Consistency.DEFAULT : consistency);
     }
 

@@ -18,6 +18,8 @@ expect "relationships are written" '"revision"' "$(call POST /v1/relationships/w
 check="{\"resource\":\"document:$id\",\"permission\":\"view\",\"subject\":\"user:anna\"}"
 expect "a member of the group may view" '"allowed":true' "$(call POST /v1/check "$check")"
 expect "everybody behind the permission is listed" '"user:anna"' "$(call POST /v1/expand "{\"resource\":\"document:$id\",\"permission\":\"view\"}")"
+expect "the document is in the list of the member" "document:$id" \
+  "$(call POST /v1/list-resources '{"type":"document","permission":"view","subject":"user:anna","limit":200}')"
 written=$(call POST /v1/relationships/write "{\"changes\":[{\"operation\":\"DELETE\",\"relationship\":\"group:$id#member@user:anna\"}]}")
 token=$(printf '%s' "$written" | sed 's/.*"token":"\([^"]*\)".*/\1/')
 expect "after leaving the group nothing is left" '"allowed":false' \
