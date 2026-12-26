@@ -40,7 +40,15 @@ public class WatchStreams {
         /** Nothing happened up to this revision that was not sent. */
         void position(long revision) throws IOException;
 
-        void end();
+        /** Waits until the other side can take an event, if there is a way to know. */
+        default void awaitReady() throws IOException {}
+
+        /**
+         * Ends the stream.
+         *
+         * @param release to be called when the stream no longer needs anything
+         */
+        void end(Runnable release);
     }
 
     private final History history;
@@ -85,8 +93,7 @@ public class WatchStreams {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } finally {
-                close(caller);
-                listener.end();
+                listener.end(() -> close(caller));
             }
         });
     }
@@ -122,6 +129,7 @@ public class WatchStreams {
                     return;
                 }
                 for (WatchEvent event : events) {
+                    listener.awaitReady();
                     // A slow listener must not get anything long after its key was revoked.
                     if (System.nanoTime() - asked > properties.pollInterval().toNanos()) {
                         if (keys.stateFor(caller).isEmpty()) {

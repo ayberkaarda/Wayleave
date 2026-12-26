@@ -53,12 +53,13 @@ class WatchController {
             }
 
             @Override
-            public void end() {
+            public void end(Runnable release) {
                 try {
                     emitter.complete();
                 } catch (IllegalStateException e) {
                     // The listener left, and the web server has already ended the request.
                 }
+                release.run();
             }
         });
         return emitter;
