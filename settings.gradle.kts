@@ -17,4 +17,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "wayleave"
 
-include("domain", "server")
+include("client", "domain", "server")
