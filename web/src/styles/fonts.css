@@ -1,0 +1,59 @@
+/*
+ * Overpass sits high in its line. The overrides move the letters to the middle, so buttons and fields need no
+ * corrections of their own. The fallbacks have the same measures, so nothing moves when the real fonts arrive.
+ */
+@font-face {
+  font-family: 'Overpass';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/overpass/files/overpass-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF;
+  ascent-override: 96%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Overpass';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/overpass/files/overpass-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC;
+  ascent-override: 96%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Overpass Mono';
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('@fontsource-variable/overpass-mono/files/overpass-mono-latin-wght-normal.woff2') format('woff2');
+  ascent-override: 96%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Overpass Fallback';
+  font-weight: 400;
+  src: local('Arial'), local('Liberation Sans');
+  size-adjust: 100.5%;
+  ascent-override: 95.5%;
+  descent-override: 29.9%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Overpass Fallback';
+  font-weight: 600 700;
+  src: local('Arial Bold'), local('Liberation Sans Bold');
+  size-adjust: 96.4%;
+  ascent-override: 99.6%;
+  descent-override: 31.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Overpass Mono Fallback';
+  src: local('Consolas');
+  size-adjust: 112%;
+  ascent-override: 85.7%;
+  descent-override: 26.8%;
+  line-gap-override: 0%;
+}

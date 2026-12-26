@@ -1,0 +1,89 @@
+.dialog {
+  width: 100%;
+  max-width: 35rem;
+  max-height: calc(100dvh - 2.5rem);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--yew);
+  transition: transform 200ms var(--ease-out);
+}
+.dialog::backdrop {
+  background: rgb(18 31 23 / 55%);
+  transition: opacity 180ms ease;
+}
+@starting-style {
+  .dialog[open] {
+    transform: scale(0.97);
+  }
+  .dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+/* The page behind the dialog stays where it is. */
+html:has(.dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.dialog-panel {
+  padding: 2rem 2rem 1.75rem;
+}
+.dialog h2 {
+  font-size: 1.625rem;
+  line-height: 2rem;
+}
+.dialog h2 + p {
+  margin-top: 0.5rem;
+}
+.dialog-fields {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+/* What the dialog is about, on its own lines. */
+.dialog-subject {
+  margin: 1.125rem 0;
+  padding: 0.625rem 0;
+  border: solid var(--lichen);
+  border-width: 1px 0;
+}
+.dialog-note {
+  min-height: 3rem;
+  margin-top: 1.125rem;
+}
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 32.5rem) {
+  .dialog {
+    max-width: none;
+    max-height: calc(100dvh - 1.5rem);
+    margin-bottom: 0;
+    border-radius: 10px 10px 0 0;
+  }
+  @starting-style {
+    .dialog[open] {
+      transform: translateY(24px);
+    }
+  }
+  .dialog-panel {
+    padding: 1.625rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  }
+  .dialog-buttons {
+    flex-direction: column-reverse;
+    gap: 0.875rem;
+  }
+  .dialog-buttons .button {
+    width: 100%;
+    min-height: 3.25rem;
+  }
+}
