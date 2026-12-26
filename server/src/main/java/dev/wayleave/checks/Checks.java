@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class Checks {
 
-    private static final String NAME = "[a-z][a-z0-9_]{0,63}";
+    static final String NAME = "[a-z][a-z0-9_]{0,63}";
 
     /** {@code permission} can also be a relation. Without {@code consistency} the answer is about the latest state. */
     public record CheckRequest(

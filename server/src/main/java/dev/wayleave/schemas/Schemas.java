@@ -5,8 +5,11 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import dev.wayleave.domain.Schema;
 import dev.wayleave.domain.SchemaParser;
 import dev.wayleave.web.ApiException;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
@@ -70,18 +73,36 @@ public class Schemas {
 
     Optional<SchemaVersion> find(long tenant, long revision) {
         return jdbc.sql("""
-                        select version, source, created_revision, created_at from schema_version
+                        select version, source, created_revision, created_at, created_by from schema_version
                          where tenant_id = :tenant and created_revision <= :revision
                          order by version desc limit 1
                         """)
                 .param("tenant", tenant)
                 .param("revision", revision)
-                .query((rs, row) -> new SchemaVersion(
-                        rs.getInt("version"),
-                        rs.getString("source"),
-                        rs.getLong("created_revision"),
-                        rs.getObject("created_at", OffsetDateTime.class).toInstant()))
+                .query((rs, row) -> version(rs))
                 .optional();
+    }
+
+    /** The newest versions before one, newest first. */
+    List<SchemaVersion> before(long tenant, int version, int limit) {
+        return jdbc.sql("""
+                        select version, source, created_revision, created_at, created_by from schema_version
+                         where tenant_id = :tenant and version < :version order by version desc limit :limit
+                        """)
+                .param("tenant", tenant)
+                .param("version", version)
+                .param("limit", limit)
+                .query((rs, row) -> version(rs))
+                .list();
+    }
+
+    private static SchemaVersion version(ResultSet rs) throws SQLException {
+        return new SchemaVersion(
+                rs.getInt("version"),
+                rs.getString("source"),
+                rs.getLong("created_revision"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                rs.getString("created_by"));
     }
 
     /** Versions by the revision that put them in force, for the writes after {@code after} up to {@code last}. */

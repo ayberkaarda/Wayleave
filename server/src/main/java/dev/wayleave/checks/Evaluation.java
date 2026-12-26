@@ -113,6 +113,13 @@ class Evaluation {
         return answer;
     }
 
+    /** What another schema would answer about the same relationships. They must fit it. Nothing is kept. */
+    Explanation checkWith(Schema schema, long tenant, State state, SubjectSet set, Subject subject) {
+        Explanation answer = new Check(schema, store.at(tenant, state), properties.limits()).check(set, subject);
+        requireComplete(tenant, state);
+        return answer;
+    }
+
     SubjectTree expand(long tenant, State state, SubjectSet set) {
         SubjectTree tree = Expand.expand(
                 schemas.atCommitted(tenant, state.revision()), store.at(tenant, state), properties.limits(), set);
