@@ -9,7 +9,7 @@
 
 <p align="center"><a href="README.md">English</a> | Türkçe</p>
 
-> **Geliştirme sürüyor.** 6 fazın dördü bitti: ilişkiler, hesaplanan izinleri olan şema dili, yanıtını açıklayan kontrol, tutarlılık belirteçleri, listeler, süresi dolan ilişkiler, değişiklik akışı, gRPC ve Java istemci kitaplığı. Şema değişikliği ön izlemesi, denetim günlüğü, ölçümler ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
+> **Geliştirme sürüyor.** 6 fazın dördü bitti: ilişkiler, hesaplanan izinleri olan şema dili, yanıtını açıklayan kontrol, tutarlılık belirteçleri, listeler, süresi dolan ilişkiler, değişiklik akışı, gRPC ve Java istemci kitaplığı. Beşinci fazdan şema değişikliği ön izlemesi ve denetim günlüğü hazır. Ölçümler, izleme panoları ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
 
 ## Hızlı başlangıç
 

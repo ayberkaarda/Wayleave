@@ -42,6 +42,12 @@ erDiagram
     }
     tenant ||--o{ revision : has
     tenant ||--o| horizon : has
+    tenant ||--o{ audit_log : has
+    audit_log {
+        text actor "the key"
+        text action
+        text resource
+    }
     revision {
         timestamptz created_at
     }
@@ -95,6 +101,14 @@ Both lead to the same services, with the same keys, limits and error codes. gRPC
 
 The `client` module checks, writes, lists and watches, and answers `hasPermission(...)` in Spring Security. Without an answer from the service nobody gets in, also where a rule is turned around. See [ADR-0011](adr/0011-a-client-library-that-fails-closed.md).
 
+## Changing the schema
+
+`POST /v1/schema/preview` answers sample checks with the schema in force and with a new one and shows what differs. See [ADR-0013](adr/0013-a-schema-is-tried-before-it-is-used.md).
+
+## Audit log
+
+Every change of a relationship, a schema or a key is recorded with the key that made it. Triggers of the database write the log, and the service itself can only read it. See [ADR-0014](adr/0014-the-database-writes-the-audit-log.md).
+
 ## Consistency and memory
 
 A check chooses which state may answer it, see [ADR-0006](adr/0006-consistency-is-chosen-per-question.md):
@@ -130,6 +144,8 @@ Every request carries an API key that belongs to exactly one tenant. The tenant 
 | A relationship refers to itself through others | The walk ends, access only if another path grants it |
 | The graph is deeper or wider than the limits | The check fails with `limit_exceeded` |
 | A relationship does not fit the schema, even one to delete | The whole batch is refused, with the reason |
+| Two admins change the schema at the same time | The second one gets `schema_changed` if it said which version it expects |
+| A write does not say who makes it | The database refuses it, because the audit log would have a gap |
 | Two admins revoke each other's key | One of them succeeds. The last admin key stays |
 | A request body is larger than 2 MB | It is refused before it is parsed |
 
