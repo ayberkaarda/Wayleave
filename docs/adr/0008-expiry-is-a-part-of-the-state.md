@@ -10,8 +10,8 @@ A relationship can end by itself, for example access for a week. Answers are kep
 
 - **A state is a revision and a moment.** The moment is the last one at which something of the tenant expired. All times until the next end share it, so a tenant without ends still has one state per revision, and answers are kept as before.
 - **A relationship ends exactly at its time** for every check that asks for the latest state, whether or not its row has been touched.
-- **The clock of the database decides**, in the same query that looks up the API key. Instances with clocks that differ agree.
-- **An ended relationship is deleted a few seconds later by an ordinary write.** It gets a revision, so whoever follows the changes sees the end. Until then it counts as deleted for checks, lists, preconditions and `CREATE`.
+- **The clock of the database decides**, in the same query that looks up the API key. Instances with clocks that differ agree. That clock must not be set back: time servers slow it down instead, and a step back over an end brings the relationship back until the clock is there again.
+- **An ended relationship is deleted a few seconds later by an ordinary write.** It gets a revision, at most 1,000 at a time, so whoever follows the changes sees the end. Until then it counts as deleted for checks, lists, preconditions and `CREATE`.
 
 ## Alternatives
 
