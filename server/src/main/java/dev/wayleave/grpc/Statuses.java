@@ -7,7 +7,6 @@ import dev.wayleave.web.Failures;
 import io.grpc.Status.Code;
 import io.grpc.StatusRuntimeException;
 import io.grpc.protobuf.StatusProto;
-import java.util.Map;
 import org.springframework.http.ProblemDetail;
 
 /** The same failures as over HTTP, with their code as the reason of an {@link ErrorInfo}. */
@@ -23,14 +22,12 @@ final class Statuses {
 
     static StatusRuntimeException of(Exception failure) {
         ProblemDetail problem = Failures.of(failure);
-        Map<String, Object> properties = problem.getProperties();
-        Object reason = properties == null ? null : properties.get("code");
         String message = String.valueOf(problem.getDetail());
         return StatusProto.toStatusRuntimeException(Status.newBuilder()
                 .setCode(code(problem.getStatus()).value())
                 .setMessage(message.length() > MAX_MESSAGE ? message.substring(0, MAX_MESSAGE) + "..." : message)
                 .addDetails(Any.pack(ErrorInfo.newBuilder()
-                        .setReason(String.valueOf(reason))
+                        .setReason(Failures.code(problem))
                         .setDomain("wayleave")
                         .build()))
                 .build());

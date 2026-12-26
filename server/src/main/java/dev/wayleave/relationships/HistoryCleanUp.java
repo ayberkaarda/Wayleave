@@ -1,5 +1,7 @@
 package dev.wayleave.relationships;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,8 +20,12 @@ public class HistoryCleanUp {
 
     private final JdbcClient jdbc;
     private final HistoryProperties properties;
+    private final Counter deleted;
 
-    HistoryCleanUp(JdbcClient jdbc, HistoryProperties properties) {
+    HistoryCleanUp(JdbcClient jdbc, HistoryProperties properties, MeterRegistry metrics) {
+        this.deleted = Counter.builder("wayleave.history.deleted")
+                .description("Relationships that no readable state contained any more")
+                .register(metrics);
         this.jdbc = jdbc;
         this.properties = properties;
     }
@@ -29,9 +35,9 @@ public class HistoryCleanUp {
             initialDelayString = "${wayleave.history.clean-up-interval}")
     void scheduled() {
         try {
-            int deleted = run(properties.retention());
-            if (deleted > 0) {
-                LOG.info("Deleted {} relationships that no readable state contains", deleted);
+            int count = run(properties.retention());
+            if (count > 0) {
+                LOG.info("Deleted {} relationships that no readable state contains", count);
             }
         } catch (DataAccessException | CannotCreateTransactionException e) {
             LOG.warn("Could not clean up the history, will try again: {}", e.getMessage());
@@ -57,6 +63,7 @@ public class HistoryCleanUp {
                        and r.deleted_revision <> 9223372036854775807
                      limit :batch for update of r skip locked))
                 """);
+        deleted.increment(relationships);
         inBatches("""
                 delete from revision where ctid = any (array(
                     select v.ctid from horizon h

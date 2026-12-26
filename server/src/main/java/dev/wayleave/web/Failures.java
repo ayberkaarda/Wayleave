@@ -2,6 +2,8 @@ package dev.wayleave.web;
 
 import dev.wayleave.domain.LimitExceededException;
 import dev.wayleave.domain.SchemaException;
+import io.micrometer.core.instrument.Metrics;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -20,6 +22,19 @@ public final class Failures {
     private Failures() {}
 
     public static ProblemDetail of(Exception failure) {
+        ProblemDetail problem = problem(failure);
+        // Spring Boot adds its registry to the global one, so nobody has to pass it through both APIs.
+        Metrics.counter("wayleave.failures", "code", code(problem)).increment();
+        return problem;
+    }
+
+    /** What clients can switch on. */
+    public static String code(ProblemDetail problem) {
+        Map<String, Object> properties = problem.getProperties();
+        return properties == null ? "error" : String.valueOf(properties.get("code"));
+    }
+
+    private static ProblemDetail problem(Exception failure) {
         return switch (failure) {
             case ApiException e -> Problems.of(e);
             // Not an answer: whether access is granted is unknown, so clients must treat it as "no".
