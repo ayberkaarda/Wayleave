@@ -345,24 +345,23 @@ public class RelationshipStore implements StoredShapes {
         return all.stream().map(value).toArray(String[]::new);
     }
 
-    /** Whether it exists now. For writers, which hold the tenant. */
-    boolean exists(long tenant, Relationship one) {
-        return named(
-                                "select count(*) from relationship" + THIS_ONE
-                                        + " and expires_at > statement_timestamp()",
-                                tenant,
-                                one)
+    /** Whether it exists at the moment. For writers, which hold the tenant. */
+    boolean exists(long tenant, Relationship one, Instant now) {
+        return named("select count(*) from relationship" + THIS_ONE + " and expires_at > :now", tenant, one)
+                        .param("now", time(now))
                         .query(Integer.class)
                         .single()
                 == 1;
     }
 
     /** Makes room for a new row, and returns true, if the old one has expired or, if {@code always}, expires at another time. */
-    boolean replace(long tenant, Relationship one, @Nullable Instant expiresAt, boolean always, long revision) {
+    boolean replace(
+            long tenant, Relationship one, @Nullable Instant expiresAt, boolean always, long revision, Instant now) {
         return named("update relationship set deleted_revision = :revision" + THIS_ONE + """
-                 and (expires_at <= statement_timestamp() or (:always and expires_at <> :expiresAt))
+                 and (expires_at <= :now or (:always and expires_at <> :expiresAt))
                 """, tenant, one)
                         .param("revision", revision)
+                        .param("now", time(now))
                         .param("always", always)
                         .param("expiresAt", expiry(expiresAt))
                         .update()
@@ -445,11 +444,6 @@ public class RelationshipStore implements StoredShapes {
                 .query((rs, row) ->
                         new Recorded(rs.getLong("at"), rs.getBoolean("is_new"), relationship(rs), expiresAt(rs)))
                 .list();
-    }
-
-    @Override
-    public void dropExpired(long tenant, long revision) {
-        dropExpired(tenant, revision, Integer.MAX_VALUE);
     }
 
     /** Returns how many were deleted. The time is fixed for the statement, or the index on it could not be used. */

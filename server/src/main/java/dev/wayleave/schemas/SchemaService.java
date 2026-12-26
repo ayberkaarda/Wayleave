@@ -80,8 +80,8 @@ public class SchemaService {
                     "Version %d is in force and not version %d.".formatted(before, expected));
         }
         // Nobody should have to delete what has expired and is only waiting to be marked.
-        stored.dropExpired(caller.tenant(), revision);
-        List<String> misfits = misfits(caller.tenant(), Instant.EPOCH, schema);
+        Instant expired = revisions.latest(caller.tenant()).state().expired();
+        List<String> misfits = misfits(caller.tenant(), expired, schema);
         if (!misfits.isEmpty()) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
