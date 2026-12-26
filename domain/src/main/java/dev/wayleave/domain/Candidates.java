@@ -77,40 +77,40 @@ public final class Candidates {
         subject.set().filter(set -> routes.places.contains(Place.of(set))).ifPresent(this::reach);
         // The last level only finds out that nothing follows, so there is one more than relationships in a row.
         int levels = limits.depth() + 1;
-        nextLevel(levels);
-        named(routes.relations, List.of(subject)).forEach(one -> reach(one.resource()));
+        // A set is where the search begins, and only the first relationship after it counts as the first in a row.
         List<SubjectSet> level = spread(routes, wanted);
-        while (!level.isEmpty()) {
+        Set<Subject> subjects = new HashSet<>(Set.of(subject));
+        do {
             nextLevel(levels);
-            named(
-                            routes.relations,
-                            level.stream()
-                                    .filter(set -> routes.accepted.contains(Place.of(set)))
-                                    .<Subject>map(Subject.Everybody::new)
-                                    .toList())
-                    .forEach(one -> reach(one.resource()));
+            level.stream()
+                    .filter(set -> routes.accepted.contains(Place.of(set)))
+                    .forEach(set -> subjects.add(new Subject.Everybody(set)));
+            named(routes.relations, subjects).forEach(one -> reach(one.resource()));
             followArrows(level, routes);
+            subjects.clear();
             level = spread(routes, wanted);
-        }
+        } while (!level.isEmpty());
         return found;
     }
 
     /** What a parent has leads to the permissions of the objects that name it. */
     private void followArrows(List<SubjectSet> level, Routes routes) {
-        Map<Subject, Map<Place, Set<String>>> parents = new HashMap<>();
+        // Only what the parents have, not where it leads: that is known for each link and would multiply here.
+        Map<Subject, Set<String>> parents = new HashMap<>();
         Set<Place> relations = new HashSet<>();
         for (SubjectSet set : level) {
-            for (Route route : routes.arrows.getOrDefault(set.relation(), List.of())) {
-                Place relation = new Place(route.permission().type(), route.relation());
-                relations.add(relation);
-                parents.computeIfAbsent(new Subject.One(set.object()), one -> new HashMap<>())
-                        .computeIfAbsent(relation, one -> new HashSet<>())
-                        .add(route.permission().member());
+            Map<Place, List<String>> ways = routes.arrows.getOrDefault(set.relation(), Map.of());
+            if (!ways.isEmpty()) {
+                relations.addAll(ways.keySet());
+                parents.computeIfAbsent(new Subject.One(set.object()), one -> new HashSet<>())
+                        .add(set.relation());
             }
         }
         for (Relationship link : named(relations, parents.keySet())) {
-            for (String permission : parents.get(link.subject()).getOrDefault(Place.of(link.resource()), Set.of())) {
-                reach(new SubjectSet(link.resource().object(), permission));
+            for (String target : parents.get(link.subject())) {
+                for (String permission : routes.arrows.get(target).getOrDefault(Place.of(link.resource()), List.of())) {
+                    reach(new SubjectSet(link.resource().object(), permission));
+                }
             }
         }
     }
@@ -221,9 +221,6 @@ public final class Candidates {
         }
     }
 
-    /** Who has something on an object that {@code relation} names also has {@code permission}. */
-    private record Route(String relation, Place permission) {}
-
     /** The rules that can lead to a place, turned around. */
     private static final class Routes {
 
@@ -235,8 +232,8 @@ public final class Candidates {
         final Set<Place> accepted = new HashSet<>();
         /** From a place to the permissions of the same object that follow from it. */
         final Map<Place, List<String>> names = new HashMap<>();
-        /** From the target of an arrow to where it leads. */
-        final Map<String, List<Route>> arrows = new HashMap<>();
+        /** From the target of an arrow and the relation that names the parent to the permissions that follow. */
+        final Map<String, Map<Place, List<String>>> arrows = new HashMap<>();
 
         Routes(Schema schema, Place wanted) {
             Deque<Place> open = new ArrayDeque<>(List.of(wanted));
@@ -265,10 +262,11 @@ public final class Candidates {
                                     open.add(from);
                                 },
                                 arrow -> {
-                                    arrows.computeIfAbsent(arrow.target(), one -> new ArrayList<>())
-                                            .add(new Route(arrow.relation(), place));
-                                    Relation parents =
-                                            (Relation) schema.member(new Place(place.type(), arrow.relation()));
+                                    Place relation = new Place(place.type(), arrow.relation());
+                                    arrows.computeIfAbsent(arrow.target(), one -> new HashMap<>())
+                                            .computeIfAbsent(relation, one -> new ArrayList<>())
+                                            .add(place.member());
+                                    Relation parents = (Relation) schema.member(relation);
                                     parents.accepted().forEach(one -> open.add(new Place(one.type(), arrow.target())));
                                 });
                 }
