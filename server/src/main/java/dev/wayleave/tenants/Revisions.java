@@ -15,11 +15,16 @@ public class Revisions {
         this.jdbc = jdbc;
     }
 
-    /** The last committed revision. */
-    public long current(long tenant) {
-        return jdbc.sql("select revision from tenant where id = :tenant")
+    /**
+     * Whether the state can still be read completely. Rows that only older states need may already be missing, so whoever
+     * reads an older state must ask after the last query and throw away what was read if the answer is no.
+     */
+    public boolean isReadable(long tenant, long revision) {
+        return jdbc.sql(
+                        "select not exists (select from horizon where tenant_id = :tenant and oldest_revision > :revision)")
                 .param("tenant", tenant)
-                .query(Long.class)
+                .param("revision", revision)
+                .query(Boolean.class)
                 .single();
     }
 
@@ -29,9 +34,14 @@ public class Revisions {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public long next(long tenant) {
-        return jdbc.sql("update tenant set revision = revision + 1 where id = :tenant returning revision")
+        long revision = jdbc.sql("update tenant set revision = revision + 1 where id = :tenant returning revision")
                 .param("tenant", tenant)
                 .query(Long.class)
                 .single();
+        jdbc.sql("insert into revision (tenant_id, revision) values (:tenant, :revision)")
+                .param("tenant", tenant)
+                .param("revision", revision)
+                .update();
+        return revision;
     }
 }
