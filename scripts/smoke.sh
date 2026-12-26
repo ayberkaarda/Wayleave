@@ -12,10 +12,11 @@ expect() { # what, text, answer
 id=smoke-$(date +%s)
 expect "a request without a key is refused" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$API/v1/schema")"
 expect "a schema is accepted" '"version"' "$(call PUT /v1/schema \
-  '{"source":"type user {} type group { relation member: user | group#member } type document { relation viewer: user | group#member }"}')"
+  '{"source":"type user {} type group { relation member: user | group#member } type document { relation viewer: user | group#member relation banned: user permission view = viewer - banned }"}')"
 expect "relationships are written" '"revision"' "$(call POST /v1/relationships/write \
   "{\"changes\":[{\"operation\":\"TOUCH\",\"relationship\":\"document:$id#viewer@group:$id#member\"},{\"operation\":\"TOUCH\",\"relationship\":\"group:$id#member@user:anna\"}]}")"
-check="{\"resource\":\"document:$id\",\"relation\":\"viewer\",\"subject\":\"user:anna\"}"
+check="{\"resource\":\"document:$id\",\"permission\":\"view\",\"subject\":\"user:anna\"}"
 expect "a member of the group may view" '"allowed":true' "$(call POST /v1/check "$check")"
+expect "everybody behind the permission is listed" '"user:anna"' "$(call POST /v1/expand "{\"resource\":\"document:$id\",\"permission\":\"view\"}")"
 call POST /v1/relationships/write "{\"changes\":[{\"operation\":\"DELETE\",\"relationship\":\"group:$id#member@user:anna\"}]}" > /dev/null
 expect "after leaving the group nothing is left" '"allowed":false' "$(call POST /v1/check "$check")"
