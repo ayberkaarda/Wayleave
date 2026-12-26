@@ -1,0 +1,72 @@
+.who-head {
+  margin-bottom: 1.125rem;
+}
+.who-filter {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.who-filter .input {
+  width: 15rem;
+  height: 2.75rem;
+  margin: 0;
+}
+.who th:first-child {
+  width: 22%;
+}
+.who th:nth-child(2) {
+  width: 16%;
+}
+.who :is(tbody th, tbody td) {
+  height: 3.4375rem;
+  padding-block: 0.5rem;
+}
+
+@media (max-width: 56.24rem) {
+  .who-filter {
+    width: 100%;
+    margin-top: 0.75rem;
+  }
+  .who-filter .input {
+    flex: 1;
+    width: auto;
+  }
+  /* The reason moves below the name. */
+  .rows.who,
+  .rows.who :is(tbody, thead) {
+    display: block;
+  }
+  .rows.who tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6.5rem;
+    border-top: 1px solid var(--lichen);
+  }
+  .rows.who thead tr {
+    border-top: 0;
+  }
+  .rows.who thead th:last-child {
+    display: none;
+  }
+  .rows.who :is(th, td) {
+    display: block;
+    width: auto;
+    height: auto;
+    border-top: 0;
+  }
+  .rows.who tbody th {
+    padding-block: 0.5rem 0;
+  }
+  .rows.who tbody td:nth-child(2) {
+    padding-top: 1.125rem;
+  }
+  .rows.who tbody td:nth-child(3) {
+    padding: 0 0 0.75rem;
+    color: var(--slate);
+    font-size: 0.9375rem;
+    line-height: 1.3125rem;
+  }
+  .who-current {
+    display: inline-block;
+    padding: 0.625rem 0;
+  }
+}

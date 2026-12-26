@@ -1,0 +1,259 @@
+.path {
+  margin-top: 1.625rem;
+}
+
+.plot {
+  grid-area: plot;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 8rem;
+  max-width: 13.125rem;
+  min-height: 5.25rem;
+  padding: 0.75rem 1.125rem;
+  border-radius: 4px;
+}
+.plot > span {
+  color: var(--slate);
+  font-size: 0.875rem;
+  line-height: 1.125rem;
+}
+.plot > b {
+  font-size: 1.3125rem;
+  line-height: 1.625rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.plot.on {
+  background: var(--forest);
+  color: #ffffff;
+}
+.plot.on > span {
+  color: var(--lichen);
+}
+.plot:not(.on) {
+  box-shadow: inset 0 0 0 1px var(--slate);
+}
+.plot.seen {
+  background: var(--frost);
+}
+.plot.fold {
+  border: 1px dashed var(--slate);
+  box-shadow: none;
+}
+.plot.fold > b {
+  white-space: nowrap;
+}
+.plot.fold > .link {
+  min-height: 1.625rem;
+  font-size: 0.9375rem;
+}
+
+.lane {
+  grid-area: link;
+  background: var(--mint);
+  border: 0 solid var(--forest);
+}
+.lane.dash {
+  border-color: var(--slate);
+  border-style: dashed;
+  background: transparent;
+}
+.lane-stop,
+.lane-label,
+.lane-end {
+  grid-area: link;
+}
+.lane-label {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+.lane-label.gap {
+  color: var(--slate);
+  font-weight: 400;
+}
+.lane-end {
+  color: var(--deny);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+
+/* From left to right. */
+.path.level {
+  display: flex;
+  align-items: flex-start;
+}
+.level > .step {
+  display: grid;
+  flex: 1 1 0;
+  grid-template: 'plot link' auto 'below below' auto / auto minmax(6rem, 1fr);
+  min-width: 0;
+}
+.level > .step.last {
+  flex: 0 1 auto;
+  grid-template-columns: auto;
+}
+.level .lane {
+  align-self: start;
+  height: 0.875rem;
+  margin-top: 2.1875rem;
+  border-width: 3px 0;
+}
+.level .lane.halt {
+  margin-right: 2.375rem;
+  border-right-width: 3px;
+}
+.level .lane-stop {
+  align-self: start;
+  justify-self: end;
+  margin: 1.875rem 0.375rem 0 0;
+}
+.level .lane.dash {
+  height: 0;
+  margin-top: 2.5625rem;
+  border-width: 2px 0 0;
+}
+.level .lane-label {
+  align-self: start;
+  padding: 0.3125rem 0.375rem 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.level .lane-label.gap {
+  margin-top: 1.625rem;
+  white-space: normal;
+}
+.level .lane-end {
+  align-self: start;
+  margin: 3.5625rem 2.375rem 0 0;
+  text-align: center;
+}
+.level.dense > .step {
+  grid-template-columns: auto minmax(4rem, 1fr);
+}
+.level.dense .plot {
+  min-width: 7rem;
+  padding-inline: 0.875rem 0.75rem;
+}
+.level.dense .lane-label {
+  padding-inline: 0;
+  font-size: 0.875rem;
+}
+
+/* From top to bottom, on narrow screens and for a long way that is shown in full. */
+.down > .step {
+  display: grid;
+  grid-template:
+    'plot plot' auto
+    'link below' auto
+    'link label' auto
+    'link end' auto / 3.25rem minmax(0, 1fr);
+  break-inside: avoid;
+}
+.down .plot {
+  justify-self: start;
+  min-width: 10.75rem;
+  max-width: 100%;
+  min-height: 3.75rem;
+  padding: 0.5rem 1rem;
+}
+.down .plot > b {
+  font-size: 1.1875rem;
+  line-height: 1.4375rem;
+}
+.down .lane {
+  justify-self: center;
+  width: 0.875rem;
+  min-height: 3.25rem;
+  border-width: 0 3px;
+}
+.down .lane.halt {
+  margin-bottom: 2.125rem;
+  border-bottom-width: 3px;
+}
+.down .lane-stop {
+  align-self: end;
+  justify-self: center;
+  margin-bottom: 0.3125rem;
+}
+.down .lane.dash {
+  width: 0;
+  border-width: 0 0 0 2px;
+}
+.down .lane-label {
+  grid-area: label;
+  padding: 0.9375rem 0;
+}
+.down .lane.halt ~ .lane-label {
+  padding-bottom: 0;
+}
+.down .lane-end {
+  grid-area: end;
+  padding-bottom: 0.9375rem;
+}
+
+@media (min-width: 71.25rem) {
+  .path.down {
+    columns: 3;
+    column-gap: 2.5rem;
+  }
+}
+
+/* Who else has a relation to an object on the way. */
+.near {
+  grid-area: below;
+  position: relative;
+  padding: 2rem 1rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.near::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 1.375rem;
+  width: 2px;
+  height: 1.875rem;
+  background: var(--lichen);
+}
+.near-group {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 0.75rem;
+  align-items: baseline;
+  padding-bottom: 0.25rem;
+}
+.near-group > .muted {
+  font-size: 0.875rem;
+}
+.near-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.875rem;
+}
+.near-names .link {
+  min-height: 2rem;
+}
+.near-note {
+  grid-column: 1 / -1;
+  padding-bottom: 0.375rem;
+}
+.down .near {
+  padding: 0.5rem 0 0;
+}
+.down .near::before {
+  display: none;
+}
+.down .last .near {
+  padding-top: 0.875rem;
+}
+@media (max-width: 56.24rem) {
+  .near-names .link {
+    min-height: 2.75rem;
+  }
+}
