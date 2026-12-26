@@ -17,7 +17,7 @@ if [ "${SEED:-yes}" = yes ]; then
   docker compose exec -T postgres psql -U postgres -d wayleave -qc "vacuum analyze"
 fi
 # Not in the results: the first seconds measure the Java compiler.
-for scenario in depth:20 groups:90 same; do SECONDS_EACH=15 k6 "$scenario" 32 > /dev/null; done
+[ "${WARM_UP:-yes}" = yes ] && for scenario in depth:20 groups:90 same; do SECONDS_EACH=15 k6 "$scenario" 32 > /dev/null; done
 
 echo "scenario,clients,requests_per_second,p50_ms,p95_ms,p99_ms,max_ms,wrong_or_failed"
 for _ in $(seq "${1:-1}"); do
