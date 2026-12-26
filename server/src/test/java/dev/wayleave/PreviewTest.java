@@ -1,13 +1,16 @@
 package dev.wayleave;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import dev.wayleave.Api.Client;
 import dev.wayleave.Api.Response;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
@@ -103,6 +106,50 @@ class PreviewTest {
         assertThat(preview.path("checks")).isEmpty();
     }
 
+    /** It is only waiting to be deleted, and putting the schema in force would not mind it. */
+    @Test
+    void whatHasExpiredDoesNotCount() {
+        Client client = api.tenant();
+        client.schema(OPEN).expect(200);
+        Instant end = Instant.now().plusMillis(400);
+        client.write(Map.of(
+                        "changes",
+                        List.of(Map.of(
+                                "operation", "TOUCH",
+                                "relationship", "document:a#banned@user:anna",
+                                "expiresAt", end.toString()))))
+                .expect(200);
+        await().until(() -> Instant.now().isAfter(end.plusMillis(20)));
+        assertThat(preview(client, OPEN.replace("relation banned: user", ""), List.of())
+                        .expect(200)
+                        .body()
+                        .path("misfits"))
+                .isEmpty();
+    }
+
+    /** What is in memory can answer deeper questions than one check may ask. That is no difference of the schemas. */
+    @Test
+    void theSameSchemaNeverShowsAChange() {
+        Client client = api.tenant();
+        String nested = "type user {} type folder { relation parent: folder  relation viewer: user"
+                + "  permission view = viewer + parent->view }";
+        client.schema(nested).expect(200);
+        client.touch("folder:f0#viewer@user:anna");
+        client.touch(IntStream.rangeClosed(1, 40)
+                .mapToObj(i -> "folder:f" + i + "#parent@folder:f" + (i - 1))
+                .toArray(String[]::new));
+        assertThat(client.allowed("folder:f20", "view", "user:anna")).isTrue();
+        JsonNode preview = preview(
+                        client,
+                        nested,
+                        List.of(sample("folder:f20", "view", "user:anna"), sample("folder:f40", "view", "user:anna")))
+                .expect(200)
+                .body();
+        assertThat(answers(preview.at("/checks/0"))).containsExactly("ALLOWED", "ALLOWED");
+        assertThat(answers(preview.at("/checks/1"))).containsExactly("ERROR", "ERROR");
+        assertThat(preview.path("changed").asInt()).isZero();
+    }
+
     @Test
     void refusesWhatItCannotCompare() {
         Client client = api.documents();
@@ -117,6 +164,8 @@ class PreviewTest {
                     .expect(201)
                     .text("secret");
             assertThat(preview(client.with(secret), Api.DOCUMENTS, List.of(one)).problem(403))
+                    .isEqualTo("forbidden");
+            assertThat(client.with(secret).get("/v1/schema/versions").problem(403))
                     .isEqualTo("forbidden");
         }
     }

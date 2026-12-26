@@ -116,6 +116,8 @@ class AuditTest {
         assertThat(entries(admin, "&resource=document:")).isEmpty();
         admin.get("/v1/audit?action=NOTHING").expect(400);
         admin.get("/v1/audit?cursor=1").expect(400);
+        admin.get("/v1/audit?resource=%00").expect(400);
+        admin.get("/v1/relationships?objectId=%00").expect(400);
 
         List<String> all = new ArrayList<>();
         String cursor = "";
@@ -162,6 +164,10 @@ class AuditTest {
                         .hasMessageContaining("append-only");
             }
         }
+        assertThatThrownBy(() -> JdbcClient.create(service)
+                        .sql("update api_key set revoked_at = null")
+                        .update())
+                .hasMessageContaining("only be revoked");
         // A way to change something that forgets to say who it is for does not work at all.
         assertThatThrownBy(() -> JdbcClient.create(service)
                         .sql("update api_key set revoked_at = now() where revoked_at is null")
