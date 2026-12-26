@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import dev.wayleave.domain.Check.Limits;
-import dev.wayleave.domain.Check.Result;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -35,7 +34,8 @@ class CheckTest {
                         Relationship.parse("document:roadmap#viewer@group:staff#member"),
                         Relationship.parse("group:staff#member@group:design#member"),
                         Relationship.parse("group:design#member@user:anna"));
-        assertThat(check(state, "document:roadmap#viewer", "user:eve")).isEqualTo(new Result(false, List.of()));
+        assertThat(check(state, "document:roadmap#viewer", "user:eve").allowed())
+                .isFalse();
         assertThat(check(state, "document:roadmap#owner", "user:anna").allowed())
                 .isFalse();
     }
@@ -107,7 +107,8 @@ class CheckTest {
         for (String object : List.of("a", "b", "c", "d", "e")) {
             for (String user : List.of("u1", "u2", "u3")) {
                 Relationship asked = Relationship.parse("group:" + object + "#member@user:" + user);
-                Result result = new Check(new InMemory(all), LIMITS).check(asked.resource(), asked.subject());
+                Explanation result = new Check(SchemaParserTest.DOCUMENTS, new InMemory(all), LIMITS)
+                        .check(asked.resource(), asked.subject());
                 assertThat(result.allowed()).as("%s in %s", asked, all).isEqualTo(closure.contains(asked));
                 if (result.allowed()) {
                     assertThat(all).containsAll(result.path());
@@ -157,8 +158,9 @@ class CheckTest {
                 .toList());
     }
 
-    private static Result check(InMemory state, String resource, String subject) {
+    private static Explanation check(InMemory state, String resource, String subject) {
         Subject set = Subject.parse(resource);
-        return new Check(state, LIMITS).check(set.set().orElseThrow(), Subject.parse(subject));
+        return new Check(SchemaParserTest.DOCUMENTS, state, LIMITS)
+                .check(set.set().orElseThrow(), Subject.parse(subject));
     }
 }

@@ -14,4 +14,7 @@ public interface Relationships {
      * The sets that the given sets refer to, each with one relationship that leads to it, at most {@code limit} of them.
      */
     List<Relationship> toSets(Collection<SubjectSet> sets, int limit);
+
+    /** All relationships of one set in a stable order, at most {@code limit} of them. */
+    List<Relationship> of(SubjectSet set, int limit);
 }
