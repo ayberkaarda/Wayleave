@@ -10,8 +10,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 @IntegrationTest
 class ExpiryTest {
@@ -125,5 +130,55 @@ class ExpiryTest {
                                 .asLong()
                         == before + 1);
         client.schema("type user {}").expect(200);
+    }
+
+    /** Nobody has to wait for the regular run, and the schema does not do its work either. */
+    @Test
+    void aSchemaMayForgetWhatHasExpiredBeforeItIsDeleted() {
+        Client client = api.documents();
+        client.touch("document:a#viewer@user:anna");
+        expire("max(id)");
+        client.schema("type user {}").expect(200);
+        expiry.run();
+        assertThat(client.schema("type user {} type other {}").status()).isEqualTo(200);
+    }
+
+    @Test
+    void aTenantWithManyEndsDoesNotKeepTheOthersWaiting() {
+        Client large = api.documents();
+        for (int part = 0; part < 25; part++) {
+            int first = part * 100;
+            large.touch(IntStream.range(first, first + 100)
+                    .mapToObj(i -> "document:d" + i + "#viewer@user:anna")
+                    .toArray(String[]::new));
+        }
+        api.documents().touch("document:a#viewer@user:anna");
+        expire("max(id) - 1", "max(id)");
+        expiry.run();
+        String last = "(select max(created_at) from revision where tenant_id = (select %s from tenant))";
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> admin().sql("""
+                                select count(*) from relationship where deleted_revision = 9223372036854775807
+                                   and tenant_id >= (select max(id) - 1 from tenant)
+                                """).query(Integer.class).single() == 0);
+        assertThat(admin().sql("select " + last.formatted("max(id)") + " < " + last.formatted("max(id) - 1"))
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+    }
+
+    private static JdbcClient admin() {
+        return JdbcClient.create(
+                new DriverManagerDataSource(Infrastructure.database().getJdbcUrl(), "postgres", "superuser"));
+    }
+
+    /** As if everything that the tenants have had ended a second ago. */
+    private static void expire(String... tenants) {
+        StringBuilder sql = new StringBuilder("set session_replication_role = replica;");
+        sql.append("update relationship set expires_at = now() - interval '1 second' where tenant_id in (");
+        sql.append(Stream.of(tenants)
+                .map(tenant -> "(select " + tenant + " from tenant)")
+                .collect(Collectors.joining(",")));
+        admin().sql(sql.append(")").toString()).update();
     }
 }
