@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -255,6 +256,28 @@ class GrpcTest {
                 "bad_request");
         fails(() -> stub.write(ending(one, Long.MAX_VALUE)), Code.INVALID_ARGUMENT, "bad_request");
         fails(() -> stub.write(ending(one, 0)), Code.FAILED_PRECONDITION, "expires_in_the_past");
+        fails(
+                () -> stub.write(WriteRequest.newBuilder()
+                        .addChanges(Change.newBuilder()
+                                .setOperation(Operation.OPERATION_TOUCH)
+                                .setRelationship(one)
+                                .setExpiresAt(Timestamp.newBuilder()
+                                        .setSeconds(Long.MAX_VALUE)
+                                        .setNanos(Integer.MAX_VALUE)))
+                        .build()),
+                Code.INVALID_ARGUMENT,
+                "bad_request");
+        // Forgotten, this would mean the opposite of what most want.
+        fails(
+                () -> stub.write(write(Operation.OPERATION_TOUCH, one).toBuilder()
+                        .addPreconditions(Precondition.newBuilder().setRelationship(one))
+                        .build()),
+                Code.INVALID_ARGUMENT,
+                "invalid_request");
+        fails(
+                () -> stub.watch(WatchRequest.newBuilder().setAfter("").build()).hasNext(),
+                Code.INVALID_ARGUMENT,
+                "invalid_token");
         for (int limit : new int[] {-1, 201}) {
             fails(
                     () -> stub.listResources(ListResourcesRequest.newBuilder()
@@ -266,6 +289,43 @@ class GrpcTest {
                     Code.INVALID_ARGUMENT,
                     "invalid_request");
         }
+    }
+
+    /** Too much for the headers of an answer, where gRPC puts errors. */
+    @Test
+    void manyMistakesStillGiveAReason() {
+        WriteRequest.Builder write = WriteRequest.newBuilder();
+        for (int i = 0; i < 1_000; i++) {
+            write.addChanges(Change.newBuilder()
+                    .setOperation(Operation.OPERATION_DELETE)
+                    .setRelationship("document:d" + i + "#viewer@user:anna")
+                    .setExpiresAt(Timestamp.newBuilder().setSeconds(4_000_000_000L)));
+        }
+        AuthorizationBlockingStub stub = with(api.documents());
+        fails(() -> stub.write(write.build()), Code.INVALID_ARGUMENT, "invalid_request");
+        fails(
+                () -> stub.check(check("document:a", "viewer", "user:" + "\u20ac".repeat(20_000))),
+                Code.INVALID_ARGUMENT,
+                "bad_request");
+    }
+
+    /** The key is looked up for every call, so one connection must not start any number of them. */
+    @Test
+    void aConnectionHasALimitedNumberOfCalls() {
+        for (int tenant = 0; tenant < 5; tenant++) {
+            AuthorizationBlockingStub stub = with(api.documents());
+            for (int stream = 0; stream < 20; stream++) {
+                assertThat(stub.watch(WatchRequest.getDefaultInstance()).next().hasWritten())
+                        .isFalse();
+            }
+        }
+        CheckRequest question = check("document:a", "viewer", "user:anna");
+        assertThatThrownBy(() -> with(api.documents())
+                        .withDeadlineAfter(1, TimeUnit.SECONDS)
+                        .check(question))
+                .isInstanceOfSatisfying(
+                        StatusRuntimeException.class,
+                        e -> assertThat(e.getStatus().getCode()).isEqualTo(Code.DEADLINE_EXCEEDED));
     }
 
     private static WriteRequest ending(String relationship, long second) {

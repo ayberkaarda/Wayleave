@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -40,9 +41,23 @@ class WatchListenerTest {
         connection.cancelled = true;
         connection.onCancel.run();
         assertThatThrownBy(sent::join).hasRootCauseInstanceOf(IOException.class);
-        listener.end();
+        AtomicInteger released = new AtomicInteger();
+        listener.end(released::incrementAndGet);
+        assertThat(released).hasValue(1);
         assertThat(connection.messages).isEmpty();
         assertThat(connection.completed).isFalse();
+    }
+
+    /** Otherwise a client could collect any number of streams that nobody reads. */
+    @Test
+    void aStreamCountsUntilItsCallIsClosed() {
+        AtomicInteger released = new AtomicInteger();
+        listener.end(released::incrementAndGet);
+        assertThat(connection.completed).isTrue();
+        assertThat(released).hasValue(0);
+        connection.onClose.run();
+        connection.onCancel.run();
+        assertThat(released).hasValue(1);
     }
 
     private CompletableFuture<Void> send() {
@@ -67,6 +82,7 @@ class WatchListenerTest {
         private volatile boolean completed;
         private Runnable onReady = () -> {};
         private Runnable onCancel = () -> {};
+        private Runnable onClose = () -> {};
 
         @Override
         public boolean isReady() {
@@ -86,6 +102,11 @@ class WatchListenerTest {
         @Override
         public void setOnCancelHandler(Runnable handler) {
             onCancel = handler;
+        }
+
+        @Override
+        public void setOnCloseHandler(Runnable handler) {
+            onClose = handler;
         }
 
         @Override
