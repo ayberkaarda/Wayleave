@@ -1,0 +1,85 @@
+# Architecture
+
+Wayleave answers one question for many applications: may this subject do this to this resource, and why? The answer comes from stored relationships and a schema, not from code in each application.
+
+## Words
+
+- **Object:** a type and an ID, `document:roadmap`.
+- **Subject:** an object, `user:anna`, or everybody who has a relation to an object, `group:design#member`.
+- **Relationship:** a stored fact, `document:roadmap#viewer@group:design#member`: members of the design group are viewers of the roadmap.
+- **Schema:** the types, their relations and which subjects each relation accepts. Later also permissions that are computed from relations.
+- **Revision:** a number per tenant that every write increases. It names one state of the relationships.
+
+## Modules
+
+| Module | Contents | May depend on |
+|---|---|---|
+| `domain` | Schema language, relationships, evaluation with its limits | JDK only |
+| `server` | HTTP, SQL, tenants, caching | `domain` |
+
+More follow when a phase needs them: the client library and the web console.
+
+## Data model
+
+```mermaid
+erDiagram
+    tenant ||--o{ api_key : has
+    tenant ||--o{ schema_version : has
+    tenant ||--o{ relationship : has
+    tenant {
+        bigint id
+        bigint revision "last committed"
+    }
+    api_key {
+        bytea hash "SHA-256 of a random key"
+        text role "READER, WRITER or ADMIN"
+    }
+    schema_version {
+        int version
+        text source
+    }
+    relationship {
+        text resource "type, ID and relation"
+        text subject "type, ID and optional relation"
+        bigint created_revision
+        bigint deleted_revision "null while it exists"
+    }
+```
+
+A relationship is never updated. Deleting it sets `deleted_revision`, so the state at revision R is every row with `created_revision <= R` and no `deleted_revision` or one after R. A check picks R once and reads only that state, however many queries it needs and whatever is written meanwhile.
+
+## Writes and revisions
+
+A write locks the row of its tenant, takes the next revision, stores its changes and commits. The lock is held until the commit, so within a tenant revisions become visible in their order and no later revision can appear before an earlier one. The price is that writes of one tenant wait for each other; tenants do not wait for each other. See [ADR-0002](adr/0002-one-revision-counter-per-tenant.md).
+
+A write is a batch of changes that happens as a whole or not at all, with optional preconditions about relationships that must or must not exist.
+
+## Evaluation
+
+The service walks the graph itself, one level at a time: one query finds out whether the subject is named directly by any set of the current level, another reads the sets that the level refers to. Sets that were seen before are skipped, so cycles end. See [ADR-0001](adr/0001-evaluate-in-the-service.md).
+
+Limits apply to the depth and to the number of sets of one check. A check that reaches a limit fails with an error. It is never answered with "allowed", and also not with "denied", because neither is known.
+
+## Tenants and keys
+
+Every request carries an API key that belongs to exactly one tenant. The tenant comes from the key, never from the request, and every query names it. Keys are 256 random bits; only their SHA-256 hash is stored. See [ADR-0003](adr/0003-tenants-and-api-keys.md).
+
+## Failure scenarios
+
+| What happens | Result |
+|---|---|
+| The database is not reachable | Checks and writes fail with 503. Nothing is allowed from memory alone |
+| Two writers change the same relationship | One waits for the other, then sees its result |
+| The process dies during a write | Nothing of the batch is visible, and its revision is given out again |
+| A relationship refers to itself through others | The walk ends, access only if another path grants it |
+| The graph is deeper or wider than the limits | The check fails with `limit_exceeded` |
+| A relationship does not fit the schema | The whole batch is refused, with the reason |
+
+## Phases
+
+1. Relationship storage, schema model, direct and group checks.
+2. Computed permissions, inheritance, exclusion, `expand` and explanations.
+3. Consistency tokens, caching and garbage collection of old revisions.
+4. Listing, watch stream, expiring relationships, client library.
+5. Schema versioning with a preview of its effects, audit log, observability and load tests.
+6. Web console.
