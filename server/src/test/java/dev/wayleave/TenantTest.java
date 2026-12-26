@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.wayleave.Api.Client;
 import dev.wayleave.Api.Response;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
@@ -71,11 +73,21 @@ class TenantTest {
     }
 
     @Test
-    void aKeyCannotRevokeItself() {
-        Client admin = api.tenant();
-        String own = admin.get("/v1/keys").body().at("/items/0/id").asString();
-        assertThat(admin.send(HttpMethod.DELETE, "/v1/keys/" + own, null).problem(409))
-                .isEqualTo("own_key");
+    void theLastAdminKeyStaysEvenIfTwoAdminsRevokeEachOther() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            Client one = api.tenant();
+            String first = one.get("/v1/keys").body().at("/items/0/id").asString();
+            assertThat(one.send(HttpMethod.DELETE, "/v1/keys/" + first, null).problem(409))
+                    .isEqualTo("last_admin_key");
+            Response second = newKey(one, "ADMIN");
+            Client other = one.with(second.text("secret"));
+            assertThat(Parallel.run(List.<Callable<Integer>>of(
+                            () -> one.send(HttpMethod.DELETE, "/v1/keys/" + second.text("id"), null)
+                                    .status(),
+                            () -> other.send(HttpMethod.DELETE, "/v1/keys/" + first, null)
+                                    .status())))
+                    .containsOnlyOnce(204);
+        }
     }
 
     @Test
@@ -102,12 +114,20 @@ class TenantTest {
     @Test
     void theServiceCannotRewriteHistory() {
         Client client = api.documents();
-        client.touch("document:a#viewer@user:anna");
+        client.touch("document:a#viewer@user:anna", "document:a#viewer@user:ben");
         client.delete("document:a#viewer@user:anna");
         for (String statement : new String[] {
             "delete from relationship",
             "update relationship set created_revision = 1",
-            "update relationship set deleted_revision = null",
+            "update relationship set deleted_revision = 9223372036854775807",
+            // Past states are out of reach, even for a new row and with the right number for the next write.
+            "insert into relationship (tenant_id, created_revision, position, object_type, object_id, relation,"
+                    + " subject_type, subject_id, subject_relation)"
+                    + " select id, revision, 99, 'document', 'x', 'viewer', 'user', 'eve', '' from tenant where revision > 0",
+            "update relationship r set deleted_revision = t.revision from tenant t"
+                    + " where t.id = r.tenant_id and r.created_revision < t.revision",
+            "insert into schema_version (tenant_id, version, source, created_revision, created_by)"
+                    + " select tenant_id, 99, 'type user {}', 1, created_by from schema_version limit 1",
             "update tenant set revision = revision + 2",
             "update schema_version set source = ''",
             "insert into tenant (name) values ('mine')"

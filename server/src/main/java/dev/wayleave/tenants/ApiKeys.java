@@ -4,20 +4,16 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
-class ApiKeys {
+public class ApiKeys {
 
     /** A key without its secret. */
-    record KeyView(
-            String id,
-            String name,
-            Role role,
-            Instant createdAt,
-            @Nullable Instant revokedAt) {}
+    record KeyView(String id, String name, Role role, Instant createdAt) {}
 
     private final JdbcClient jdbc;
 
@@ -44,29 +40,34 @@ class ApiKeys {
                 .update();
     }
 
-    /** Returns false if the tenant has no such key. Revoking twice keeps the first time. */
-    boolean revoke(long tenant, String id) {
-        return jdbc.sql("""
-                        update api_key set revoked_at = coalesce(revoked_at, now())
-                         where tenant_id = :tenant and id = :id
-                        """).param("tenant", tenant).param("id", id).update() == 1;
+    /** Makes changes of the keys of a tenant wait for each other until the transaction ends. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lock(long tenant) {
+        jdbc.sql("select id from tenant where id = :tenant for update")
+                .param("tenant", tenant)
+                .query(Long.class)
+                .single();
     }
 
+    void revoke(long tenant, String id) {
+        jdbc.sql("update api_key set revoked_at = now() where tenant_id = :tenant and id = :id and revoked_at is null")
+                .param("tenant", tenant)
+                .param("id", id)
+                .update();
+    }
+
+    /** The keys that work, oldest first. */
     List<KeyView> list(long tenant) {
         return jdbc.sql("""
-                        select id, name, role, created_at, revoked_at from api_key
-                         where tenant_id = :tenant order by created_at, id
+                        select id, name, role, created_at from api_key
+                         where tenant_id = :tenant and revoked_at is null order by created_at, id
                         """)
                 .param("tenant", tenant)
-                .query((rs, row) -> {
-                    OffsetDateTime revoked = rs.getObject("revoked_at", OffsetDateTime.class);
-                    return new KeyView(
-                            rs.getString("id"),
-                            rs.getString("name"),
-                            Role.valueOf(rs.getString("role")),
-                            rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                            revoked == null ? null : revoked.toInstant());
-                })
+                .query((rs, row) -> new KeyView(
+                        rs.getString("id"),
+                        rs.getString("name"),
+                        Role.valueOf(rs.getString("role")),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant()))
                 .list();
     }
 }
