@@ -11,7 +11,7 @@ spring:
     hikari:
       maximum-pool-size: ${WAYLEAVE_DB_POOL_SIZE:20}
       # A lock that is not granted in time fails the request instead of piling up connections.
-      connection-init-sql: set lock_timeout = '${WAYLEAVE_DB_LOCK_TIMEOUT:5s}'
+      connection-init-sql: set lock_timeout = '${WAYLEAVE_DB_LOCK_TIMEOUT:5s}'; set statement_timeout = '${WAYLEAVE_DB_STATEMENT_TIMEOUT:10s}'
       connection-timeout: 10000
   jackson:
     deserialization:

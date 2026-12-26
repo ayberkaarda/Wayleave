@@ -11,6 +11,12 @@ public final class SqlStates {
 
     private SqlStates() {}
 
+    /** Whether the connection broke, the server is stopping or out of resources, or a statement took too long. */
+    public static boolean isOutage(Throwable error) {
+        String state = of(error);
+        return state != null && (state.startsWith("08") || state.startsWith("57") || state.startsWith("53"));
+    }
+
     /** The SQL state behind an exception, or null if the database did not cause it. */
     public static String of(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
