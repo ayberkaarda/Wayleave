@@ -9,7 +9,7 @@
 
 <p align="center"><a href="README.md">English</a> | Türkçe</p>
 
-> **Geliştirme sürüyor.** 6 fazın üçü bitti: ilişkiler, hesaplanan izinleri olan şema dili, yanıtını açıklayan kontrol, tutarlılık belirteçleri ve önbellek. Listeleme, istemci kitaplığı ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
+> **Geliştirme sürüyor.** 6 fazın üçü bitti: ilişkiler, hesaplanan izinleri olan şema dili, yanıtını açıklayan kontrol, tutarlılık belirteçleri, önbellek, listeler ve süresi dolan ilişkiler. Değişiklik akışı, istemci kitaplığı ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
 
 ## Hızlı başlangıç
 
