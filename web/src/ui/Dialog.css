@@ -24,10 +24,12 @@
     opacity: 0;
   }
 }
-/* The page behind the dialog stays where it is. */
-html:has(.dialog[open]) {
-  overflow: hidden;
-  scrollbar-gutter: stable;
+/* A finger on the dialog must not move the page behind it. With a mouse, taking the scroll bar away would leave a
+   bright strip in its place or move the page. */
+@media (pointer: coarse) {
+  html:has(.dialog[open]) {
+    overflow: hidden;
+  }
 }
 
 .dialog-panel {
