@@ -1,0 +1,80 @@
+spring:
+  application:
+    name: wayleave
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${WAYLEAVE_DB_URL:jdbc:postgresql://localhost:5432/wayleave}
+    username: ${WAYLEAVE_DB_USER:wayleave_app}
+    password: ${WAYLEAVE_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${WAYLEAVE_DB_POOL_SIZE:20}
+      # A lock that is not granted in time fails the request instead of piling up connections.
+      connection-init-sql: set lock_timeout = '${WAYLEAVE_DB_LOCK_TIMEOUT:5s}'
+      connection-timeout: 10000
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-null-for-primitives: true
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
+  mvc:
+    problemdetails:
+      enabled: true
+  servlet:
+    multipart:
+      enabled: false
+
+wayleave:
+  check:
+    max-depth: 25
+    max-sets: 10000
+
+server:
+  port: 8080
+  shutdown: graceful
+  error:
+    include-message: never
+
+management:
+  server:
+    # Health and metrics are for the operator, not for clients. Do not publish this port.
+    port: ${WAYLEAVE_MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      probability: ${WAYLEAVE_TRACE_SAMPLING:1.0}
+    export:
+      enabled: ${WAYLEAVE_TELEMETRY:false}
+  otlp:
+    metrics:
+      export:
+        enabled: ${WAYLEAVE_TELEMETRY:false}
+        url: ${WAYLEAVE_OTLP:http://localhost:4318}/v1/metrics
+        step: 15s
+  opentelemetry:
+    resource-attributes:
+      service.name: wayleave
+    tracing:
+      export:
+        otlp:
+          endpoint: ${WAYLEAVE_OTLP:http://localhost:4318}/v1/traces
+
+springdoc:
+  swagger-ui:
+    path: /docs
+  api-docs:
+    path: /openapi
