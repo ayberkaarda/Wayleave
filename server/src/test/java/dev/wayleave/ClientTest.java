@@ -11,7 +11,12 @@ import dev.wayleave.client.WatchEvent;
 import dev.wayleave.client.WayleaveClient;
 import dev.wayleave.client.WayleaveException;
 import dev.wayleave.relationships.HistoryCleanUp;
+import java.io.InputStream;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
@@ -227,6 +232,37 @@ class ClientTest {
         assertThatThrownBy(() -> client(api.documents().secret()).watch(old, event -> {}))
                 .isInstanceOfSatisfying(
                         WayleaveException.class, e -> assertThat(e.code()).isEqualTo("invalid_token"));
+    }
+
+    /** The listener has much to catch up on and is slow. What comes after its key was revoked is not for it. */
+    @Test
+    void aStreamThatIsBehindEndsWithItsKeyToo() throws Exception {
+        Client admin = api.documents();
+        var key = admin.send(HttpMethod.POST, "/v1/keys", Map.of("name", "slow", "role", "READER"))
+                .expect(201);
+        String start = admin.changed("TOUCH", "document:a#viewer@user:anna");
+        // Large, so that they do not all fit into the buffers between the two.
+        for (int write = 0; write < 60; write++) {
+            String name = "document:" + "x".repeat(60) + write + "x";
+            admin.touch(IntStream.range(0, 500)
+                    .mapToObj(i -> name + i + "#viewer@user:anna")
+                    .toArray(String[]::new));
+        }
+        HttpClient http = HttpClient.newHttpClient();
+        HttpResponse<InputStream> response = http.send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/watch?after=" + start))
+                        .header("Authorization", "Bearer " + key.text("secret"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofInputStream());
+        try (InputStream stream = response.body()) {
+            stream.readNBytes(1_000);
+            admin.send(HttpMethod.DELETE, "/v1/keys/" + key.text("id"), null);
+            // Longer than the server goes on without asking for the key again.
+            Thread.sleep(600);
+            String rest = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(rest.lines().filter(line -> line.equals("event:write")).count())
+                    .isLessThan(59);
+        }
     }
 
     @Test

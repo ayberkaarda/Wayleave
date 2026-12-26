@@ -13,7 +13,7 @@ Applications keep copies of relationships, for example in a search index, or wan
 - **There are no gaps.** Revisions of a tenant become visible in their order ([ADR-0002](0002-one-revision-counter-per-tenant.md)), so after revision 7 a reader can never find 6.
 - **The ID of every event is a consistency token**, and `after` or `Last-Event-ID` goes on behind it. The service remembers nothing about its listeners.
 - **A position that was cleaned up is an error**, 410 with `position_expired`. The horizon is asked after reading, as for checks ([ADR-0007](0007-old-states-are-forgotten.md)), so a slow listener does not miss anything without noticing.
-- **Streams ask four times a second**, one small query each that also finds out whether the key still exists. A revoked key ends its streams.
+- **Streams ask four times a second**, one small query each that also finds out whether the key still exists. A revoked key ends its streams, also those that are behind.
 
 ## Alternatives
 
