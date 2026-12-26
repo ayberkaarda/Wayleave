@@ -77,9 +77,13 @@ class WriteService {
                 store.delete(tenant, one, revision);
                 continue;
             }
-            store.replace(tenant, one, change.expiresAt(), change.operation() == Operation.TOUCH, revision);
-            if (!store.add(tenant, one, change.expiresAt(), new Cursor(revision, ++position))
-                    && change.operation() == Operation.CREATE) {
+            Cursor place = new Cursor(revision, ++position);
+            boolean touch = change.operation() == Operation.TOUCH;
+            // Most are new, so that is tried first.
+            boolean added = store.add(tenant, one, change.expiresAt(), place)
+                    || (store.replace(tenant, one, change.expiresAt(), touch, revision)
+                            && store.add(tenant, one, change.expiresAt(), place));
+            if (!added && !touch) {
                 throw new ApiException(HttpStatus.CONFLICT, "relationship_exists", one + " exists already.");
             }
         }
