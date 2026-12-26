@@ -14,6 +14,8 @@ import io.grpc.ServerInterceptor;
 import io.grpc.StatusRuntimeException;
 import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.grpc.server.GlobalServerInterceptor;
 import org.springframework.http.HttpStatus;
@@ -24,6 +26,8 @@ import org.springframework.transaction.CannotCreateTransactionException;
 @Component
 @GlobalServerInterceptor
 class KeyInterceptor implements ServerInterceptor {
+
+    private static final Logger LOG = LoggerFactory.getLogger(KeyInterceptor.class);
 
     static final Context.Key<Caller> CALLER = Context.key("caller");
 
@@ -55,7 +59,7 @@ class KeyInterceptor implements ServerInterceptor {
             if (needed == null || caller.role().compareTo(needed) < 0) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "The API key does not allow this.");
             }
-        } catch (ApiException | DataAccessException | CannotCreateTransactionException e) {
+        } catch (ApiException e) {
             StatusRuntimeException failure = Statuses.of(e);
             Metadata trailers = failure.getTrailers();
             call.close(failure.getStatus(), trailers == null ? new Metadata() : trailers);
@@ -65,10 +69,16 @@ class KeyInterceptor implements ServerInterceptor {
     }
 
     private Caller caller(String header) {
-        return Optional.ofNullable(header)
-                .filter(text -> text.startsWith(BEARER))
-                .flatMap(text -> keys.caller(text.substring(BEARER.length())))
-                .orElseThrow(() ->
-                        new ApiException(HttpStatus.UNAUTHORIZED, "unauthenticated", "A valid API key is required."));
+        Optional<Caller> caller;
+        try {
+            caller = Optional.ofNullable(header)
+                    .filter(text -> text.startsWith(BEARER))
+                    .flatMap(text -> keys.caller(text.substring(BEARER.length())));
+        } catch (DataAccessException | CannotCreateTransactionException e) {
+            LOG.warn("Could not look up an API key: {}", e.getMessage());
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "busy", "The key cannot be checked now.");
+        }
+        return caller.orElseThrow(
+                () -> new ApiException(HttpStatus.UNAUTHORIZED, "unauthenticated", "A valid API key is required."));
     }
 }

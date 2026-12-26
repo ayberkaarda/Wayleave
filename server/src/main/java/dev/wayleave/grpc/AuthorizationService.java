@@ -25,6 +25,7 @@ import io.grpc.stub.StreamObserver;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import java.time.DateTimeException;
+import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -34,6 +35,8 @@ import org.springframework.stereotype.Service;
 /** The gRPC API. It only translates: rules and limits are the ones of the HTTP API (docs/adr/0012). */
 @Service
 class AuthorizationService extends AuthorizationImplBase {
+
+    private static final int SHOWN_VIOLATIONS = 3;
 
     private final Checks checks;
     private final Lists lists;
@@ -115,7 +118,7 @@ class AuthorizationService extends AuthorizationImplBase {
         try {
             streams.start(
                     caller,
-                    Translation.optional(request.getAfter()),
+                    request.hasAfter() ? request.getAfter() : null,
                     new WatchListener(caller, (ServerCallStreamObserver<WatchResponse>) observer));
         } catch (RuntimeException e) {
             observer.onError(Statuses.of(e));
@@ -142,12 +145,17 @@ class AuthorizationService extends AuthorizationImplBase {
         } catch (IllegalArgumentException | DateTimeException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "bad_request", String.valueOf(e.getMessage()));
         }
-        String violations = validator.validate(request).stream()
+        List<String> violations = validator.validate(request).stream()
                 .map(AuthorizationService::text)
                 .sorted()
-                .collect(Collectors.joining(", "));
+                .toList();
         if (!violations.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_request", violations);
+            int more = violations.size() - SHOWN_VIOLATIONS;
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "invalid_request",
+                    violations.stream().limit(SHOWN_VIOLATIONS).collect(Collectors.joining(", "))
+                            + (more > 0 ? " and " + more + " more" : ""));
         }
         return request;
     }

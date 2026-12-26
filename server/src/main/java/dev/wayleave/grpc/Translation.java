@@ -48,7 +48,7 @@ final class Translation {
         return new WriteRequest(
                 request.getPreconditionsList().stream()
                         .map(one -> new WriteRequest.Precondition(
-                                one.getExists(), Relationship.parse(one.getRelationship())))
+                                one.hasExists() ? one.getExists() : null, Relationship.parse(one.getRelationship())))
                         .toList(),
                 request.getChangesList().stream().map(Translation::change).toList());
     }
@@ -125,6 +125,9 @@ final class Translation {
     }
 
     private static Instant instant(Timestamp timestamp) {
+        if (timestamp.getNanos() < 0 || timestamp.getNanos() > 999_999_999) {
+            throw new IllegalArgumentException("The nanoseconds of a time are between 0 and 999,999,999.");
+        }
         return Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
     }
 }

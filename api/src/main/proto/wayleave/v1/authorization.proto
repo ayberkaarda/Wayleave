@@ -11,7 +11,8 @@ option java_package = "dev.wayleave.api.v1";
 // Asks and tells who may do what. The same rules, limits and answers as the HTTP API.
 //
 // Every call needs the metadata "authorization: Bearer <API key>". A failed call carries a google.rpc.ErrorInfo whose
-// reason is the code of the HTTP API, for example "limit_exceeded". Without an answer, access must be denied.
+// reason is the code of the HTTP API, for example "limit_exceeded". Only what never reaches the service has none, for
+// example a message of more than 2 MB. Without an answer, access must be denied.
 //
 // Objects are written as "document:roadmap", subjects as "user:anna" or "group:design#member", and relationships as
 // "document:roadmap#viewer@user:anna".
@@ -123,7 +124,8 @@ message Change {
 }
 
 message Precondition {
-  bool exists = 1;
+  // Must be set. Leaving it out is an error and does not mean "must not exist".
+  optional bool exists = 1;
   string relationship = 2;
 }
 
@@ -133,8 +135,8 @@ message WriteResponse {
 }
 
 message WatchRequest {
-  // Where to go on, or empty for everything from now on.
-  string after = 1;
+  // Where to go on, or not set for everything from now on. An empty token is an error, so a lost one is noticed.
+  optional string after = 1;
 }
 
 message WatchResponse {
