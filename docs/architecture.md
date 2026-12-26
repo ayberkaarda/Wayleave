@@ -18,8 +18,7 @@ Wayleave answers one question for many applications: may this subject do this to
 | `api` | The `.proto` file and the code generated from it | gRPC |
 | `server` | HTTP and gRPC, SQL, tenants, caching | `domain`, `api` |
 | `client` | Library for Java applications, with Spring Security | Jackson |
-
-The web console follows in the last phase.
+| `web` | The console, in the browser. It uses the public HTTP API with a key, see [ADR-0016](adr/0016-the-console-uses-a-key-like-any-client.md) | `docs/openapi.json` |
 
 ## Data model
 

@@ -573,7 +573,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (code) (rate(wayleave_failures_total[1m]))",
+          "expr": "sum by (code) (rate(wayleave_failures_total[1m])) > 0",
           "legendFormat": "{{code}}"
         }
       ],
