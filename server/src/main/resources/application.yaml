@@ -33,8 +33,8 @@ wayleave:
     max-sets: 10000
     # Only for checks that ask for it. The default is the latest state.
     max-staleness: ${WAYLEAVE_MAX_STALENESS:5s}
-    # Parts of explanations. One takes a few hundred bytes.
-    cache-size: ${WAYLEAVE_CACHE_SIZE:100000}
+    # Roughly the memory for answers, shared by all tenants.
+    cache-size: ${WAYLEAVE_CACHE_SIZE:64MB}
   history:
     retention: ${WAYLEAVE_HISTORY_RETENTION:1h}
     clean-up-interval: 1m

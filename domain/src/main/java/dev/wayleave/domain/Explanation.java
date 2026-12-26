@@ -44,8 +44,20 @@ public record Explanation(
         return new Explanation(other, otherRule, allowed, List.copyOf(otherPath), because, complete);
     }
 
-    /** The number of answers in it, at most {@link #MAX_SIZE}. */
-    public int size() {
+    /** Roughly the bytes that it takes in memory. Rules and paths can be much longer than the rest. */
+    public int weight() {
+        int weight = 200 + 2 * (question.length() + rule.length());
+        for (Relationship one : path) {
+            weight += 400 + 2 * one.toString().length();
+        }
+        for (Explanation one : because) {
+            weight += one.weight();
+        }
+        return weight;
+    }
+
+    /** At most {@link #MAX_SIZE}, so counting is cheap. */
+    private int size() {
         int size = 1;
         for (Explanation one : because) {
             size += one.size();

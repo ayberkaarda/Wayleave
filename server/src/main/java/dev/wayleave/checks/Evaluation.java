@@ -31,7 +31,12 @@ import org.springframework.stereotype.Service;
 @Service
 class Evaluation {
 
-    private record Question(long tenant, long revision, SubjectSet set, Subject subject) {}
+    private record Question(long tenant, long revision, SubjectSet set, Subject subject) {
+
+        int weight() {
+            return 400 + 2 * (set.toString().length() + subject.toString().length());
+        }
+    }
 
     private final Schemas schemas;
     private final RelationshipStore store;
@@ -53,8 +58,8 @@ class Evaluation {
         this.answers = CaffeineCacheMetrics.monitor(
                 metrics,
                 Caffeine.newBuilder()
-                        .maximumWeight(properties.cacheSize())
-                        .weigher((Question question, Explanation answer) -> answer.size())
+                        .maximumWeight(properties.cacheSize().toBytes())
+                        .weigher((Question question, Explanation answer) -> question.weight() + answer.weight())
                         .recordStats()
                         .build(),
                 "answers");
