@@ -15,7 +15,8 @@ Wayleave answers one question for many applications: may this subject do this to
 | Module | Contents | May depend on |
 |---|---|---|
 | `domain` | Schema language, relationships, evaluation with its limits | JDK only |
-| `server` | HTTP, SQL, tenants, caching | `domain` |
+| `api` | The `.proto` file and the code generated from it | gRPC |
+| `server` | HTTP and gRPC, SQL, tenants, caching | `domain`, `api` |
 | `client` | Library for Java applications, with Spring Security | Jackson |
 
 The web console follows in the last phase.
@@ -85,6 +86,10 @@ A relationship can have an end. A state is therefore a revision together with th
 ## Changes as a stream
 
 `GET /v1/watch` sends every write of the tenant as one event, in order and without gaps. A listener that was away goes on from the last token it has seen. The events are read from the relationship rows themselves, there is no second log. See [ADR-0010](adr/0010-changes-are-read-from-the-rows.md).
+
+## HTTP and gRPC
+
+Both lead to the same services, with the same keys, limits and error codes. gRPC on port 9090 has what applications call all the time: check, lists, write and watch. HTTP on port 8080 has everything. See [ADR-0012](adr/0012-grpc-next-to-http.md).
 
 ## Client library
 

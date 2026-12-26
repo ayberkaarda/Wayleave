@@ -2,7 +2,6 @@ package dev.wayleave.watch;
 
 import dev.wayleave.tenants.Caller;
 import dev.wayleave.tenants.ConsistencyToken;
-import dev.wayleave.tenants.Revisions;
 import dev.wayleave.tenants.State;
 import java.io.IOException;
 import org.jspecify.annotations.Nullable;
@@ -21,11 +20,9 @@ class WatchController {
     record Position(long revision, String token) {}
 
     private final WatchStreams streams;
-    private final Revisions revisions;
 
-    WatchController(WatchStreams streams, Revisions revisions) {
+    WatchController(WatchStreams streams) {
         this.streams = streams;
-        this.revisions = revisions;
     }
 
     /**
@@ -38,9 +35,8 @@ class WatchController {
             @RequestParam @Nullable String after,
             @RequestHeader(name = "Last-Event-ID") @Nullable String lastEventId) {
         String token = lastEventId == null || lastEventId.isEmpty() ? after : lastEventId;
-        long revision = token == null ? caller.latest().state().revision() : revision(caller, token);
         SseEmitter emitter = new SseEmitter(0L);
-        streams.start(caller, revision, new WatchStreams.Listener() {
+        streams.start(caller, token, new WatchStreams.Listener() {
             @Override
             public void event(WatchEvent event) throws IOException {
                 emitter.send(
@@ -57,23 +53,15 @@ class WatchController {
             }
 
             @Override
-            public void end() {
+            public void end(Runnable release) {
                 try {
                     emitter.complete();
                 } catch (IllegalStateException e) {
                     // The listener left, and the web server has already ended the request.
                 }
+                release.run();
             }
         });
         return emitter;
-    }
-
-    private long revision(Caller caller, String token) {
-        long revision = ConsistencyToken.state(caller.tenant(), token).revision();
-        if (revision > caller.latest().state().revision()
-                && revision > revisions.latest(caller.tenant()).state().revision()) {
-            throw ConsistencyToken.invalid("The consistency token names a state that does not exist.");
-        }
-        return revision;
     }
 }

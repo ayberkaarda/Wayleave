@@ -22,7 +22,7 @@ public class ApiKeys {
     }
 
     /** Who the secret belongs to, unless it is unknown or revoked. Reads the current revision on the way. */
-    Optional<Caller> caller(String secret) {
+    public Optional<Caller> caller(String secret) {
         long readAt = System.nanoTime();
         return jdbc.sql("""
                         select k.tenant_id, k.id, k.role,""" + Revisions.STATE + """

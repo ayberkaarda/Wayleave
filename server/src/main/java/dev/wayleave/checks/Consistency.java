@@ -5,9 +5,9 @@ import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.Nullable;
 
 /** How old the state may be that answers a question (docs/adr/0006). */
-record Consistency(@NotNull Mode mode, @Nullable String token) {
+public record Consistency(@NotNull Mode mode, @Nullable String token) {
 
-    enum Mode {
+    public enum Mode {
         /** Everything that was written before the request was sent. */
         FULL,
         /** At least the state that the token names. */

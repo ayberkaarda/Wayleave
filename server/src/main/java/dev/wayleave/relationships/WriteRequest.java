@@ -15,13 +15,13 @@ import org.jspecify.annotations.Nullable;
  *
  * @param preconditions what must be true before; otherwise nothing changes
  */
-record WriteRequest(
+public record WriteRequest(
         @Nullable @Size(max = MAX) List<@NotNull @Valid Precondition> preconditions,
         @NotEmpty @Size(max = MAX) List<@NotNull @Valid Change> changes) {
 
     static final int MAX = 1_000;
 
-    enum Operation {
+    public enum Operation {
         /** Fails if the relationship exists. */
         CREATE,
         /** Creates the relationship unless it exists. If it exists and expires at another time, that is changed. */
@@ -30,8 +30,12 @@ record WriteRequest(
         DELETE
     }
 
-    /** @param expiresAt when the relationship ends by itself, or null if it does not */
-    record Change(
+    /**
+     * One change.
+     *
+     * @param expiresAt when the relationship ends by itself, or null if it does not
+     */
+    public record Change(
             @NotNull Operation operation,
             @NotNull Relationship relationship,
             @Nullable Instant expiresAt) {
@@ -44,5 +48,6 @@ record WriteRequest(
         }
     }
 
-    record Precondition(@NotNull Boolean exists, @NotNull Relationship relationship) {}
+    public record Precondition(
+            @NotNull Boolean exists, @NotNull Relationship relationship) {}
 }

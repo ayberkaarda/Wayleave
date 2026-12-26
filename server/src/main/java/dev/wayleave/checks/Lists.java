@@ -24,13 +24,11 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.stereotype.Service;
 
-@RestController
-class ListController {
+/** Answers what a subject may access and who may access a resource. Requests must have been validated. */
+@Service
+public class Lists {
 
     private static final String NAME = "[a-z][a-z0-9_]{0,63}";
     private static final int DEFAULT_LIMIT = 50;
@@ -41,7 +39,7 @@ class ListController {
     private static final long MAX_TIME = Duration.ofSeconds(2).toNanos();
 
     /** The next page takes the state from {@code cursor}, so it cannot have a {@code consistency} of its own. */
-    record ResourcesRequest(
+    public record ResourcesRequest(
             @NotNull @Pattern(regexp = NAME) String type,
             @NotNull @Pattern(regexp = NAME) String permission,
             @NotNull Subject subject,
@@ -50,7 +48,7 @@ class ListController {
             @Nullable @Min(1) @Max(MAX_LIMIT) Integer limit) {}
 
     /** Lists the single objects of {@code type} that have the permission. */
-    record SubjectsRequest(
+    public record SubjectsRequest(
             @NotNull ObjectRef resource,
             @NotNull @Pattern(regexp = NAME) String permission,
             @NotNull @Pattern(regexp = NAME) String type,
@@ -59,7 +57,7 @@ class ListController {
             @Nullable @Min(1) @Max(MAX_LIMIT) Integer limit) {}
 
     /** {@code nextCursor} is null on the last page. Only this tells the end: a page can have fewer items than asked for. */
-    record Page(
+    public record Page(
             long revision,
             String token,
             List<ObjectRef> items,
@@ -71,12 +69,7 @@ class ListController {
     private final Evaluation evaluation;
     private final ListCursor.Codec cursors;
 
-    ListController(
-            Snapshots snapshots,
-            Revisions revisions,
-            Schemas schemas,
-            Evaluation evaluation,
-            ListCursor.Codec cursors) {
+    Lists(Snapshots snapshots, Revisions revisions, Schemas schemas, Evaluation evaluation, ListCursor.Codec cursors) {
         this.snapshots = snapshots;
         this.revisions = revisions;
         this.schemas = schemas;
@@ -85,8 +78,7 @@ class ListController {
     }
 
     /** The objects of a type that the subject has the permission on. */
-    @PostMapping("/v1/list-resources")
-    Page resources(@AuthenticationPrincipal Caller caller, @Valid @RequestBody ResourcesRequest request) {
+    public Page resources(Caller caller, ResourcesRequest request) {
         String question = String.join(
                 "\n",
                 "resources",
@@ -117,8 +109,7 @@ class ListController {
     }
 
     /** The objects of a type, for example users, that have the permission on the resource. */
-    @PostMapping("/v1/list-subjects")
-    Page subjects(@AuthenticationPrincipal Caller caller, @Valid @RequestBody SubjectsRequest request) {
+    public Page subjects(Caller caller, SubjectsRequest request) {
         String question = String.join(
                 "\n",
                 "subjects",

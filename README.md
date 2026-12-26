@@ -9,7 +9,7 @@
 
 <p align="center">English | <a href="README.tr.md">Türkçe</a></p>
 
-> **Work in progress.** Phase 3 of 6 is done, and phase 4 has lists, relationships that expire, a stream of changes and a Java client library. A gRPC API and the console follow. See the [plan](docs/architecture.md#phases).
+> **Work in progress.** Phase 4 of 6 is done: relationships, a schema language with computed permissions, checks that explain their answer, consistency tokens, lists, relationships that expire, a stream of changes, gRPC and a Java client library. A preview for schema changes, an audit log, measurements and the console follow. See the [plan](docs/architecture.md#phases).
 
 ## Quick start
 
@@ -95,6 +95,16 @@ Every write also arrives on a stream, in order. After a break it goes on from th
 
 ```java
 client.watch(lastToken, event -> index.apply(event.changes(), event.token()));
+```
+
+## gRPC
+
+Check, lists, write and watch are also on port 9090, with the same keys and rules. Clients for any language can be generated from [authorization.proto](api/src/main/proto/wayleave/v1/authorization.proto):
+
+```sh
+grpcurl -plaintext -import-path api/src/main/proto -proto wayleave/v1/authorization.proto \
+  -H "$KEY" -d '{"resource": "document:roadmap", "permission": "view", "subject": "user:anna"}' \
+  localhost:9090 wayleave.v1.Authorization/Check
 ```
 
 ## Documentation

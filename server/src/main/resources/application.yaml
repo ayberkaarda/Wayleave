@@ -1,7 +1,8 @@
 spring:
   lifecycle:
-    # A stream whose listener does not read would hold back the end for longer. Docker waits ten seconds.
-    timeout-per-shutdown-phase: 8s
+    # A stream whose listener does not read would hold back the end for longer. Docker waits ten seconds for this and
+    # for gRPC, which stops first.
+    timeout-per-shutdown-phase: 6s
   application:
     name: wayleave
   threads:
@@ -26,6 +27,23 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  grpc:
+    server:
+      port: ${WAYLEAVE_GRPC_PORT:9090}
+      # As over HTTP.
+      inbound:
+        message:
+          max-size: 2MB
+      # The management port tells it, and every call here needs a key.
+      health:
+        enabled: false
+      shutdown:
+        grace-period: 3s
+      # A listener that never reads keeps memory as long as its connection. Others connect again without noticing.
+      keepalive:
+        connection:
+          max-age: 1h
+          grace-period: 10s
   servlet:
     multipart:
       enabled: false

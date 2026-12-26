@@ -9,7 +9,7 @@
 
 <p align="center"><a href="README.md">English</a> | Türkçe</p>
 
-> **Geliştirme sürüyor.** 6 fazın üçü bitti. Dördüncü fazdan listeler, süresi dolan ilişkiler, değişiklik akışı ve Java istemci kitaplığı hazır. gRPC API ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
+> **Geliştirme sürüyor.** 6 fazın dördü bitti: ilişkiler, hesaplanan izinleri olan şema dili, yanıtını açıklayan kontrol, tutarlılık belirteçleri, listeler, süresi dolan ilişkiler, değişiklik akışı, gRPC ve Java istemci kitaplığı. Şema değişikliği ön izlemesi, denetim günlüğü, ölçümler ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
 
 ## Hızlı başlangıç
 
@@ -95,6 +95,16 @@ Her yazma, sırasıyla bir akıştan da gelir. Akış kesilirse son belirteçten
 
 ```java
 client.watch(lastToken, event -> index.apply(event.changes(), event.token()));
+```
+
+## gRPC
+
+Kontrol, listeler, yazma ve izleme, aynı anahtar ve kurallarla 9090 numaralı bağlantı noktasında da vardır. İstemciler her dil için [authorization.proto](api/src/main/proto/wayleave/v1/authorization.proto) dosyasından üretilebilir:
+
+```sh
+grpcurl -plaintext -import-path api/src/main/proto -proto wayleave/v1/authorization.proto \
+  -H "$KEY" -d '{"resource": "document:roadmap", "permission": "view", "subject": "user:anna"}' \
+  localhost:9090 wayleave.v1.Authorization/Check
 ```
 
 ## Belgeler

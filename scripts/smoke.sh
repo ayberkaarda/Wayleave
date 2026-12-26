@@ -27,3 +27,11 @@ expect "after leaving the group nothing is left" '"allowed":false' \
 expect "the stream goes on after a token" "document:$id#viewer@user:ben" "$(
   call POST /v1/relationships/write "{\"changes\":[{\"operation\":\"TOUCH\",\"relationship\":\"document:$id#viewer@user:ben\"}]}" >/dev/null
   curl -sN --max-time 3 "$API/v1/watch?after=$token" -H "Authorization: Bearer $KEY" || true)"
+# An empty message without a key. The status comes from the interceptor, so the port, HTTP/2 and the keys work.
+if curl -V | grep -q HTTP2; then
+  expect "the gRPC API refuses a call without a key" "grpc-status: 16" "$(
+    curl -s -D - -o /dev/null --http2-prior-knowledge -X POST -H 'Content-Type: application/grpc' -H 'TE: trailers' \
+      --data-binary '' "http://localhost:${WAYLEAVE_GRPC_PORT:-9090}/wayleave.v1.Authorization/Check")"
+else
+  echo "skip the gRPC API: this curl cannot speak HTTP/2"
+fi

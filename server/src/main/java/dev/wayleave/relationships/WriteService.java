@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class WriteService {
+public class WriteService {
 
     private final Revisions revisions;
     private final Schemas schemas;

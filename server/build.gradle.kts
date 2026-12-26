@@ -3,7 +3,9 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":api"))
     implementation(project(":domain"))
+    implementation("org.springframework.boot:spring-boot-starter-grpc-server")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.flywaydb:flyway-core")
@@ -35,6 +37,8 @@ tasks.named<Jar>("jar") {
 }
 
 tasks.named<Test>("test") {
+    // Any free port, because the forks run at the same time.
+    systemProperty("spring.grpc.server.port", "0")
     // Each fork has its own database, so test classes cannot disturb each other.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 3)
 }

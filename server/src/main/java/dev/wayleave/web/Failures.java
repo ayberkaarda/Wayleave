@@ -1,0 +1,79 @@
+package dev.wayleave.web;
+
+import dev.wayleave.domain.LimitExceededException;
+import dev.wayleave.domain.SchemaException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionException;
+
+/** Says what went wrong in the same words over HTTP and gRPC. */
+public final class Failures {
+
+    private static final Logger LOG = LoggerFactory.getLogger(Failures.class);
+
+    private Failures() {}
+
+    public static ProblemDetail of(Exception failure) {
+        return switch (failure) {
+            case ApiException e -> Problems.of(e);
+            // Not an answer: whether access is granted is unknown, so clients must treat it as "no".
+            case LimitExceededException e ->
+                Problems.problem(HttpStatus.UNPROCESSABLE_CONTENT, "limit_exceeded", "Limit exceeded", e.getMessage());
+            case SchemaException e -> {
+                ProblemDetail problem = Problems.problem(
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "invalid_schema",
+                        "Invalid schema",
+                        "The schema cannot be used.");
+                problem.setProperty("problems", e.problems());
+                yield problem;
+            }
+            case PessimisticLockingFailureException e -> busy(e);
+            case CannotCreateTransactionException e -> busy(e);
+            case DataAccessException e -> database(e, e instanceof DataAccessResourceFailureException);
+            case TransactionException e -> database(e, false);
+            default -> unexpected(failure);
+        };
+    }
+
+    /** Too many writers on the same rows, or no free connection. The request changed nothing and can be repeated. */
+    private static ProblemDetail busy(RuntimeException e) {
+        LOG.warn("Request gave up waiting for the database: {}", e.getMessage());
+        return Problems.problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "busy",
+                "Busy",
+                "The database is busy. Nothing was changed, try again.");
+    }
+
+    /** The database is away or too slow. After a write nobody knows whether it happened, so say so. */
+    private static ProblemDetail database(RuntimeException e, boolean noConnection) {
+        if (SqlStates.LOCK_TIMEOUT.equals(SqlStates.of(e))) {
+            return busy(e);
+        }
+        if (!noConnection && !SqlStates.isOutage(e)) {
+            return unexpected(e);
+        }
+        LOG.warn("The database did not answer: {}", e.getMessage());
+        return Problems.problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "unavailable",
+                "Unavailable",
+                "The database did not answer. A write may or may not have happened.");
+    }
+
+    private static ProblemDetail unexpected(Exception e) {
+        LOG.error("Unexpected error", e);
+        return Problems.problem(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "internal_error",
+                "Internal error",
+                "The request could not be completed.");
+    }
+}
