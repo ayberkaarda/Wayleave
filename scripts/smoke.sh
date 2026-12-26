@@ -18,5 +18,7 @@ expect "relationships are written" '"revision"' "$(call POST /v1/relationships/w
 check="{\"resource\":\"document:$id\",\"permission\":\"view\",\"subject\":\"user:anna\"}"
 expect "a member of the group may view" '"allowed":true' "$(call POST /v1/check "$check")"
 expect "everybody behind the permission is listed" '"user:anna"' "$(call POST /v1/expand "{\"resource\":\"document:$id\",\"permission\":\"view\"}")"
-call POST /v1/relationships/write "{\"changes\":[{\"operation\":\"DELETE\",\"relationship\":\"group:$id#member@user:anna\"}]}" > /dev/null
-expect "after leaving the group nothing is left" '"allowed":false' "$(call POST /v1/check "$check")"
+written=$(call POST /v1/relationships/write "{\"changes\":[{\"operation\":\"DELETE\",\"relationship\":\"group:$id#member@user:anna\"}]}")
+token=$(printf '%s' "$written" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+expect "after leaving the group nothing is left" '"allowed":false' \
+  "$(call POST /v1/check "${check%\}},\"consistency\":{\"mode\":\"AT_LEAST\",\"token\":\"$token\"}}")"

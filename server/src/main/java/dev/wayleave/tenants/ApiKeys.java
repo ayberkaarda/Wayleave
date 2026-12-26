@@ -21,12 +21,19 @@ public class ApiKeys {
         this.jdbc = jdbc;
     }
 
-    /** Who the secret belongs to, unless it is unknown or revoked. */
+    /** Who the secret belongs to, unless it is unknown or revoked. Reads the current revision on the way. */
     Optional<Caller> caller(String secret) {
-        return jdbc.sql("select tenant_id, id, role from api_key where hash = :hash and revoked_at is null")
+        long readAt = System.nanoTime();
+        return jdbc.sql("""
+                        select k.tenant_id, k.id, k.role, t.revision from api_key k join tenant t on t.id = k.tenant_id
+                         where k.hash = :hash and k.revoked_at is null
+                        """)
                 .param("hash", NewKey.hash(secret))
-                .query((rs, row) ->
-                        new Caller(rs.getLong("tenant_id"), rs.getString("id"), Role.valueOf(rs.getString("role"))))
+                .query((rs, row) -> new Caller(
+                        rs.getLong("tenant_id"),
+                        rs.getString("id"),
+                        Role.valueOf(rs.getString("role")),
+                        new Caller.Latest(rs.getLong("revision"), readAt)))
                 .optional();
     }
 

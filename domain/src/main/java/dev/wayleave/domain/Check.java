@@ -32,6 +32,24 @@ public final class Check {
         }
     }
 
+    /** Answers for one subject in one fixed state that outlive a check. Only what is certain gets here. */
+    public interface Memory {
+
+        Optional<Explanation> find(SubjectSet set);
+
+        void keep(SubjectSet set, Explanation certain);
+    }
+
+    private static final Memory NONE = new Memory() {
+        @Override
+        public Optional<Explanation> find(SubjectSet set) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void keep(SubjectSet set, Explanation certain) {}
+    };
+
     /** Rules within rules. Without relationships between them, only this keeps the stack small. */
     static final int MAX_NESTING = 500;
 
@@ -52,10 +70,15 @@ public final class Check {
      * @throws LimitExceededException if the answer is not known within the limits
      */
     public Explanation check(SubjectSet resource, Subject subject) {
+        return check(resource, subject, NONE);
+    }
+
+    /** The same with answers of earlier checks, which must be about the same subject, state and schema. */
+    public Explanation check(SubjectSet resource, Subject subject, Memory memory) {
         schema.cannotAnswer(resource, subject).ifPresent(reason -> {
             throw new IllegalArgumentException(reason);
         });
-        return new Walk(subject).set(resource, 1).why();
+        return new Walk(subject, memory).set(resource, 1).why();
     }
 
     /**
@@ -85,13 +108,15 @@ public final class Check {
     private final class Walk {
 
         private final Subject subject;
+        private final Memory memory;
         private final Map<SubjectSet, Explanation> known = new HashMap<>();
         private final Map<SubjectSet, Integer> open = new HashMap<>();
         private int looked;
         private int nesting;
 
-        Walk(Subject subject) {
+        Walk(Subject subject, Memory memory) {
             this.subject = subject;
+            this.memory = memory;
         }
 
         private Answer set(SubjectSet set, int depth) {
@@ -101,6 +126,11 @@ public final class Check {
             Explanation before = known.get(set);
             if (before != null) {
                 return new Answer(before, Answer.NOTHING);
+            }
+            Optional<Explanation> remembered = memory.find(set);
+            if (remembered.isPresent()) {
+                known.put(set, remembered.get());
+                return new Answer(remembered.get(), Answer.NOTHING);
             }
             Integer place = open.get(set);
             if (place != null) {
@@ -113,6 +143,7 @@ public final class Check {
             };
             if (answer.assumes() == Answer.NOTHING) {
                 known.put(set, answer.why());
+                memory.keep(set, answer.why());
             }
             return answer;
         }

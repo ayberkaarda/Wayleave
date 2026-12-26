@@ -25,8 +25,8 @@ class SchemaService {
         this.stored = stored;
     }
 
-    SchemaVersion current(long tenant) {
-        return schemas.find(tenant, revisions.current(tenant))
+    SchemaVersion current(Caller caller) {
+        return schemas.find(caller.tenant(), caller.latest().revision())
                 .orElseThrow(() -> ApiException.notFound("schema", "yet"));
     }
 

@@ -128,6 +128,33 @@ public class Api {
                     .asLong();
         }
 
+        /** The same key used with another instance of the service. */
+        public Client on(Api instance) {
+            return instance.new Client(secret);
+        }
+
+        /** Changes relationships and returns the consistency token. */
+        public String changed(String operation, String... relationships) {
+            return write(Map.of("changes", changes(operation, relationships)))
+                    .expect(200)
+                    .text("token");
+        }
+
+        public Response check(String resource, String relation, String subject, Map<String, String> consistency) {
+            return send(
+                    HttpMethod.POST,
+                    "/v1/check",
+                    Map.of(
+                            "resource",
+                            resource,
+                            "permission",
+                            relation,
+                            "subject",
+                            subject,
+                            "consistency",
+                            consistency));
+        }
+
         public Response check(String resource, String relation, String subject) {
             return send(
                     HttpMethod.POST,

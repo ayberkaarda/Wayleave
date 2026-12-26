@@ -2,6 +2,7 @@ package dev.wayleave.relationships;
 
 import dev.wayleave.domain.Relationship;
 import dev.wayleave.tenants.Caller;
+import dev.wayleave.tenants.ConsistencyToken;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -20,7 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/v1/relationships")
 class RelationshipController {
 
-    record Written(long revision) {}
+    /** {@code token} names the state after the write. A check that carries it sees at least this state. */
+    record Written(long revision, String token) {}
 
     /** {@code nextCursor} is null on the last page. */
     record Page(List<Relationship> items, @Nullable String nextCursor) {}
@@ -35,10 +37,11 @@ class RelationshipController {
 
     @PostMapping("/write")
     Written write(@AuthenticationPrincipal Caller caller, @Valid @RequestBody WriteRequest request) {
-        return new Written(writes.write(
+        long revision = writes.write(
                 caller.tenant(),
                 request.preconditions() == null ? List.of() : request.preconditions(),
-                request.changes()));
+                request.changes());
+        return new Written(revision, ConsistencyToken.of(caller.tenant(), revision));
     }
 
     /** The relationships that exist now, oldest first. */

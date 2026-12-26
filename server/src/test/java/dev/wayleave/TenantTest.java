@@ -116,6 +116,11 @@ class TenantTest {
         Client client = api.documents();
         client.touch("document:a#viewer@user:anna", "document:a#viewer@user:ben");
         client.delete("document:a#viewer@user:anna");
+        // As far as the clean-up may go: everything before the current state.
+        jdbc.sql("""
+                        insert into horizon (tenant_id, oldest_revision) select id, revision from tenant where revision > 1
+                        on conflict (tenant_id) do update set oldest_revision = excluded.oldest_revision
+                        """).update();
         for (String statement : new String[] {
             "delete from relationship",
             "update relationship set created_revision = 1",
@@ -128,6 +133,10 @@ class TenantTest {
                     + " where t.id = r.tenant_id and r.created_revision < t.revision",
             "insert into schema_version (tenant_id, version, source, created_revision, created_by)"
                     + " select tenant_id, 99, 'type user {}', 1, created_by from schema_version limit 1",
+            "delete from revision",
+            "insert into revision (tenant_id, revision) select id, revision + 1 from tenant",
+            "insert into horizon (tenant_id, oldest_revision) select id, revision + 1 from tenant",
+            "update horizon set oldest_revision = oldest_revision - 1",
             "update tenant set revision = revision + 2",
             "update schema_version set source = ''",
             "insert into tenant (name) values ('mine')"
