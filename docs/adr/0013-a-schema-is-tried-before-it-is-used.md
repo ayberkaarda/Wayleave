@@ -11,9 +11,9 @@ One line in a schema can open or close thousands of objects, and it takes effect
 - **`POST /v1/schema/preview` takes the new schema and up to 50 sample checks** and answers each with the schema in force and with the new one, about the same state. Where the answers differ, both come with their reasons. An error counts as an answer: a permission that is gone breaks applications too.
 - **It also names relationships that the new schema does not accept,** one example of each kind. While there are any, the schema cannot be put in force, and the checks are not run, because their answers would be about data that can never exist with it.
 - **All of it is about one moment.** Version, state and misfits are read in one snapshot of the database.
-- **Nothing is stored.** A draft lives with its author, for example in a repository. The answers of the new schema are kept in no cache, so they can never reach a real check.
+- **Nothing is stored.** A draft lives with its author, for example in a repository. Both answers are worked out without the cache. So those of the new schema can never reach a real check, and an answer that happens to be in memory does not look like a difference.
 - **`expectedVersion` ties the two steps together.** Putting a schema in force can name the version that it was compared with, and fails with `schema_changed` if somebody else was faster.
-- **Every version stays readable** with the key that wrote it. Going back is writing an old text again, as a new version.
+- **Every version stays readable** for admins, with the key that wrote it. Going back is writing an old text again, as a new version.
 
 ## Alternatives
 

@@ -12,6 +12,7 @@ After an incident the question is who gave this access and when. The answer must
 - **A change without an actor is refused by the database.** Every write says which key it is for. The end of a relationship has the actor `expiry`, the first key of a tenant `operator`.
 - **The role of the service can only read the log.** It cannot add, change or delete an entry, and a trigger refuses changes for the owner of the schema as well.
 - **One row per change,** with indexes by resource, subject and actor, so "who touched this document" and "what did this key do" do not read the whole log.
+- **A revoked key stays revoked.** The database refuses to change that, or the log would be wrong about who could do what.
 - **Only admin keys read it.**
 
 ## Alternatives
@@ -25,3 +26,4 @@ After an incident the question is who gave this access and when. The answer must
 - The log grows with every change and nothing deletes it. Whoever has to delete personal data has to do that as the superuser of the database.
 - The service names the key. Whoever takes over the service can name another one, but cannot change what is already there.
 - Changes from before this version are not in the log.
+- Services from before this version do not say who writes, so the database refuses their writes. Stop them before the migration. Checks go on.
