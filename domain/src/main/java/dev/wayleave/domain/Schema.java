@@ -1,10 +1,15 @@
 package dev.wayleave.domain;
 
 import dev.wayleave.domain.SchemaRules.Facts;
+import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The types of objects with their relations and permissions. Always valid: {@link SchemaParser} is the only way to get
@@ -120,6 +125,84 @@ public final class Schema {
     /** Whether everybody who is reached by following relationships has the permission, without any further condition. */
     public boolean isUnconditional(Place place) {
         return !facts.conditional().contains(place);
+    }
+
+    /**
+     * Everything that a check of this place can read, whatever the relationships are. The rules decide what it means; for
+     * reading, it does not matter whether a part grants access or takes it away.
+     *
+     * @return empty if the rules are too large to find out on each check
+     */
+    public Optional<List<Step>> steps(Place start) {
+        return new Steps().from(start);
+    }
+
+    private final class Steps {
+
+        private static final int MOST = 200;
+        /** Parts of rules. */
+        private static final int MOST_WORK = 2_000;
+
+        private final Set<Step> found = new LinkedHashSet<>();
+        private int work;
+
+        Optional<List<Step>> from(Place start) {
+            Set<Place> seen = new HashSet<>(Set.of(start));
+            Deque<Place> open = new ArrayDeque<>(seen);
+            while (!open.isEmpty()) {
+                Place place = open.remove();
+                Set<Step> here = new LinkedHashSet<>();
+                collect(place, new Expression.Name(place.member()), new HashSet<>(), here);
+                found.addAll(here);
+                if (isTooMuch()) {
+                    return Optional.empty();
+                }
+                for (Step step : here) {
+                    Relation relation = (Relation) member(new Place(place.type(), step.relation()));
+                    for (Accepted accepted : relation.accepted()) {
+                        work++;
+                        // An arrow asks about the object that is named, a set is followed as it is.
+                        step.target()
+                                .or(accepted::member)
+                                .map(name -> new Place(accepted.type(), name))
+                                .filter(seen::add)
+                                .ifPresent(open::add);
+                    }
+                }
+            }
+            return Optional.of(List.copyOf(found));
+        }
+
+        private boolean isTooMuch() {
+            return found.size() > MOST || work > MOST_WORK;
+        }
+
+        /** What the rule comes down to for the same object, through all permissions that it uses. */
+        private void collect(Place from, Expression rule, Set<String> seen, Set<Step> here) {
+            work++;
+            if (work > MOST_WORK) {
+                return;
+            }
+            switch (rule) {
+                case Expression.Name(String name) -> {
+                    if (seen.add(name)) {
+                        switch (member(new Place(from.type(), name))) {
+                            case Relation ignored -> here.add(new Step(from, name, Optional.empty()));
+                            case Permission permission -> collect(from, permission.expression(), seen, here);
+                        }
+                    }
+                }
+                case Expression.Arrow(String relation, String target) ->
+                    here.add(new Step(from, relation, Optional.of(target)));
+                case Expression.Union(List<Expression> parts) -> parts.forEach(part -> collect(from, part, seen, here));
+                case Expression.Intersection(List<Expression> parts) ->
+                    parts.forEach(part -> collect(from, part, seen, here));
+                case Expression.Exclusion(Expression base, List<Expression> excluded) -> {
+                    collect(from, base, seen, here);
+                    excluded.forEach(part -> collect(from, part, seen, here));
+                }
+            }
+        }
     }
 
     Member member(Place place) {
