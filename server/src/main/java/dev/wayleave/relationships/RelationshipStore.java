@@ -67,6 +67,16 @@ public class RelationshipStore implements StoredShapes {
                         .list();
             }
 
+            @Override
+            public List<Relationship> of(SubjectSet set, int limit) {
+                return sets(IN_SETS + """
+                                 order by r.subject_type, r.subject_id, r.subject_relation limit :limit
+                                """, List.of(set))
+                        .param("limit", limit)
+                        .query((rs, row) -> relationship(rs))
+                        .list();
+            }
+
             private StatementSpec subjectSets(Collection<SubjectSet> sets) {
                 return sets(" distinct on (r.subject_type, r.subject_id, r.subject_relation)", IN_SETS + """
                                    and r.subject_relation <> ''
