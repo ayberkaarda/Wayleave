@@ -62,6 +62,14 @@ class PermissionTest {
     }
 
     @Test
+    void aGroupCannotBeCheckedWhereSomebodyIsExcluded() {
+        Client client = files();
+        assertThat(client.check("file:plan", "view", "group:staff#member").problem(422))
+                .isEqualTo("single_subject_needed");
+        assertThat(client.allowed("folder:q1", "view", "group:staff#member")).isTrue();
+    }
+
+    @Test
     void expandsAPermissionIntoEverybodyBehindIt() {
         Response expanded = files().send(
                         HttpMethod.POST, "/v1/expand", Map.of("resource", "file:plan", "permission", "view"))

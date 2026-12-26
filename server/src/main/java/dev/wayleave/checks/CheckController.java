@@ -65,6 +65,9 @@ class CheckController {
         State state = now(caller);
         SubjectSet resource = new SubjectSet(request.resource(), request.permission());
         refuse(state.schema().problemWith(resource).or(() -> state.schema().problemWith(request.subject())));
+        state.schema().cannotAnswer(resource, request.subject()).ifPresent(problem -> {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "single_subject_needed", problem);
+        });
         Explanation explanation = new Check(state.schema(), state.relationships(), properties.limits())
                 .check(resource, request.subject());
         return new CheckResponse(explanation.allowed(), state.revision(), explanation);

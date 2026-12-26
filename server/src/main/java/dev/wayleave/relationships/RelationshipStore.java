@@ -69,9 +69,19 @@ public class RelationshipStore implements StoredShapes {
 
             @Override
             public List<Relationship> of(SubjectSet set, int limit) {
-                return sets(IN_SETS + """
+                // Without a join, so the order comes from the index and only the first rows are read.
+                return jdbc.sql("select" + COLUMNS + """
+                                  from relationship r
+                                 where r.tenant_id = :tenant and r.object_type = :type and r.object_id = :id
+                                   and r.relation = :relation
+                                   and r.created_revision <= :revision and r.deleted_revision > :revision
                                  order by r.subject_type, r.subject_id, r.subject_relation limit :limit
-                                """, List.of(set))
+                                """)
+                        .param("tenant", tenant)
+                        .param("revision", revision)
+                        .param("type", set.object().type())
+                        .param("id", set.object().id())
+                        .param("relation", set.relation())
                         .param("limit", limit)
                         .query((rs, row) -> relationship(rs))
                         .list();
