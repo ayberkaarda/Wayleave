@@ -3,6 +3,7 @@ package dev.wayleave;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.wayleave.Api.Client;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.util.Map;
@@ -45,16 +46,27 @@ class MetricsTest {
         assertThat(evaluations() - timed).isEqualTo(1);
     }
 
+    /** Other tests fail on purpose too, so only what is added counts. */
+    private double failures(String code) {
+        Counter counter = metrics.find("wayleave.failures").tag("code", code).counter();
+        return counter == null ? 0 : counter.count();
+    }
+
     @Test
     void countsWhatFiltersAndSpringRefuse() {
+        assertThat(metrics.find("wayleave.failures").tag("code", "unavailable").counter())
+                .as("known before the first failure")
+                .isNotNull();
         Client client = api.tenant();
-        assertThat(count("wayleave.failures", "code", "unavailable")).isZero();
+        double unauthenticated = failures("unauthenticated");
+        double invalid = failures("invalid_request");
+        double bad = failures("bad_request");
         client.with("wl_wrong").get("/v1/schema").expect(401);
         client.get("/v1/audit?limit=0").expect(400);
         client.get("/v1/audit?action=NOTHING").expect(400);
-        assertThat(count("wayleave.failures", "code", "unauthenticated")).isEqualTo(1);
-        assertThat(count("wayleave.failures", "code", "invalid_request")).isEqualTo(1);
-        assertThat(count("wayleave.failures", "code", "bad_request")).isEqualTo(1);
+        assertThat(failures("unauthenticated") - unauthenticated).isEqualTo(1);
+        assertThat(failures("invalid_request") - invalid).isEqualTo(1);
+        assertThat(failures("bad_request") - bad).isEqualTo(1);
     }
 
     @Test
