@@ -29,4 +29,12 @@ record InMemory(List<Relationship> all) implements Relationships {
                 .limit(limit)
                 .toList();
     }
+
+    @Override
+    public List<Relationship> of(SubjectSet set, int limit) {
+        return all.stream()
+                .filter(one -> one.resource().equals(set))
+                .limit(limit)
+                .toList();
+    }
 }

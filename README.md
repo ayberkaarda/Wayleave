@@ -9,7 +9,7 @@
 
 <p align="center">English | <a href="README.tr.md">Türkçe</a></p>
 
-> **Work in progress.** Phase 1 of 6 is done: relationships, a schema language, and checks through groups. Consistency tokens, computed permissions and the console follow. See the [plan](docs/architecture.md#phases).
+> **Work in progress.** Phase 2 of 6 is done: relationships, a schema language with computed permissions, and checks that explain their answer. Consistency tokens, caching, listing and the console follow. See the [plan](docs/architecture.md#phases).
 
 ## Quick start
 
@@ -25,22 +25,37 @@ docker compose up --build --wait
 KEY="Authorization: Bearer demo-admin-key-change-me-0123456789"
 JSON="Content-Type: application/json"
 
-curl -X PUT localhost:8080/v1/schema -H "$KEY" -H "$JSON" -d '{"source":
-  "type user {} type group { relation member: user | group#member } type document { relation viewer: user | group#member }"}'
+SCHEMA='
+  type user {}
+  type group { relation member: user | group#member }
+  type folder { relation viewer: user | group#member  permission view = viewer }
+  type document {
+    relation parent: folder
+    relation banned: user
+    permission view = parent->view - banned
+  }'
+
+curl -X PUT localhost:8080/v1/schema -H "$KEY" -H "$JSON" \
+  -d "{\"source\": \"$(echo "$SCHEMA" | tr '\n' ' ')\"}"
 
 curl localhost:8080/v1/relationships/write -H "$KEY" -H "$JSON" -d '{"changes": [
-  {"operation": "TOUCH", "relationship": "document:roadmap#viewer@group:design#member"},
+  {"operation": "TOUCH", "relationship": "document:roadmap#parent@folder:plans"},
+  {"operation": "TOUCH", "relationship": "folder:plans#viewer@group:design#member"},
   {"operation": "TOUCH", "relationship": "group:design#member@user:anna"}]}'
 
 curl localhost:8080/v1/check -H "$KEY" -H "$JSON" \
-  -d '{"resource": "document:roadmap", "relation": "viewer", "subject": "user:anna"}'
+  -d '{"resource": "document:roadmap", "permission": "view", "subject": "user:anna"}'
 ```
 
-The answer names the relationships that grant access:
+The answer says why (empty fields left out here):
 
 ```json
-{"allowed": true, "revision": 2,
- "path": ["document:roadmap#viewer@group:design#member", "group:design#member@user:anna"]}
+{"allowed": true, "revision": 2, "explanation": {
+  "question": "document:roadmap#view", "rule": "parent->view - banned", "allowed": true, "because": [
+    {"question": "document:roadmap#parent->view", "allowed": true, "path": ["document:roadmap#parent@folder:plans"], "because": [
+      {"question": "folder:plans#view", "rule": "viewer", "allowed": true, "because": [
+        {"question": "folder:plans#viewer", "allowed": true, "path": ["folder:plans#viewer@group:design#member", "group:design#member@user:anna"]}]}]},
+    {"question": "document:roadmap#banned", "allowed": false}]}}
 ```
 
 ## Documentation

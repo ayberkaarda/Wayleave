@@ -7,7 +7,7 @@ Wayleave answers one question for many applications: may this subject do this to
 - **Object:** a type and an ID, `document:roadmap`.
 - **Subject:** an object, `user:anna`, or everybody who has a relation to an object, `group:design#member`.
 - **Relationship:** a stored fact, `document:roadmap#viewer@group:design#member`: members of the design group are viewers of the roadmap.
-- **Schema:** the types, their relations and which subjects each relation accepts. Later also permissions that are computed from relations.
+- **Schema:** the types, their relations with the subjects that each accepts, and permissions that are computed from relations.
 - **Revision:** a number per tenant that every write increases. It names one state of the relationships.
 
 ## Modules
@@ -58,7 +58,11 @@ A write is a batch of changes that happens as a whole or not at all, with option
 
 The service walks the graph itself, one level at a time: one query finds out whether the subject is named directly by any set of the current level, another reads the sets that the level refers to. Sets that were seen before are skipped, so cycles end. A set counts once, however many relationships lead to it. See [ADR-0001](adr/0001-evaluate-in-the-service.md).
 
-Limits apply to the depth and to the number of sets of one check. A check that reaches a limit fails with an error. It is never answered with "allowed", and also not with "denied", because neither is known.
+Permissions follow their rule: union, intersection, exclusion, and the same question about a related object. Circles in the relationships are fine, but no exclusion may depend on itself, see [ADR-0005](adr/0005-permissions-and-cycles.md).
+
+Every answer explains itself. A "yes" shows the parts of the rule that were needed and the relationships that lead to the subject. A "no" shows what did not hold, or who excluded the subject. An explanation has at most 200 parts and says so if something was left out. `expand` turns the question around and shows everybody behind a permission as a tree.
+
+Limits apply to the relationships that are followed in a row, to the sets and arrows that one check looks at, and to rules within rules. A set that is reached again through another relation is looked at again and counts again. What the check has already proven is used at any depth. A check that reaches a limit fails with an error. It is never answered with "allowed", and also not with "denied", because neither is known.
 
 ## Tenants and keys
 

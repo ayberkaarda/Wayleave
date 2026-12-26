@@ -1,22 +1,38 @@
 package dev.wayleave.domain;
 
+import dev.wayleave.domain.Expression.Arrow;
+import dev.wayleave.domain.Expression.Exclusion;
+import dev.wayleave.domain.Expression.Intersection;
+import dev.wayleave.domain.Expression.Name;
+import dev.wayleave.domain.Expression.Union;
 import dev.wayleave.domain.Schema.Accepted;
+import dev.wayleave.domain.Schema.Member;
+import dev.wayleave.domain.Schema.Permission;
+import dev.wayleave.domain.Schema.Relation;
 import dev.wayleave.domain.SchemaException.Problem;
+import dev.wayleave.domain.SchemaRules.Place;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Reads the schema language.
  *
  * <pre>
- * schema   = { type }
- * type     = "type" name "{" { relation } "}"
- * relation = "relation" name ":" accepted { "|" accepted }
- * accepted = name [ "#" name ]
+ * schema     = { type }
+ * type       = "type" name "{" { relation | permission } "}"
+ * relation   = "relation" name ":" accepted { "|" accepted }
+ * accepted   = name [ "#" name ]
+ * permission = "permission" name "=" expression
+ * expression = part { "+" part } | part { "&" part } | part { "-" part }
+ * part       = name [ "->" name ] | "(" expression ")"
  * </pre>
+ *
+ * Different operators next to each other need parentheses, so nobody has to know which one comes first.
  *
  * A comment starts with {@code //} and ends with the line.
  */
@@ -24,7 +40,12 @@ public final class SchemaParser {
 
     public static final int MAX_LENGTH = 64 * 1024;
     static final int MAX_TYPES = 200;
-    static final int MAX_RELATIONS = 100;
+    static final int MAX_MEMBERS = 100;
+    static final int MAX_NESTING = 20;
+    static final int MAX_PARTS = 100;
+    static final int MAX_PROBLEMS = 100;
+
+    private static final Set<String> OPERATORS = Set.of("+", "&", "-");
 
     private record Token(String text, int line, int column) {
         boolean isName() {
@@ -32,14 +53,15 @@ public final class SchemaParser {
         }
     }
 
-    /** A reference to check once all types are known. */
-    private record Reference(Accepted accepted, Token at) {}
-
     private final List<Token> tokens;
-    private final Map<String, Map<String, List<Accepted>>> types = new LinkedHashMap<>();
-    private final List<Reference> references = new ArrayList<>();
+    private final Map<String, Map<String, Member>> types = new LinkedHashMap<>();
+    /** Where each member is defined, for problems that show only later. */
+    private final Map<Place, Token> defined = new HashMap<>();
+
     private final List<Problem> problems = new ArrayList<>();
     private int next;
+    /** Names in the permission that is being read. */
+    private int parts;
 
     private SchemaParser(List<Token> tokens) {
         this.tokens = tokens;
@@ -65,60 +87,100 @@ public final class SchemaParser {
         while (!peek().text().isEmpty()) {
             type();
         }
-        for (Reference reference : references) {
-            Accepted accepted = reference.accepted();
-            Map<String, List<Accepted>> relations = types.get(accepted.type());
-            if (relations == null) {
-                problem(reference.at(), "There is no type %s.".formatted(accepted.type()));
-            } else if (accepted.relation().isPresent()
-                    && !relations.containsKey(accepted.relation().get())) {
-                problem(
-                        reference.at(),
-                        "The type %s has no relation %s."
-                                .formatted(accepted.type(), accepted.relation().get()));
-            }
-        }
+        Set<Place> excluding = SchemaRules.check(types, (place, message) -> problem(defined.get(place), message));
         if (types.size() > MAX_TYPES) {
             problems.add(new Problem(1, 1, "A schema has at most %d types.".formatted(MAX_TYPES)));
         }
         if (!problems.isEmpty()) {
             throw new SchemaException(problems);
         }
-        return new Schema(types);
+        return new Schema(types, excluding);
     }
 
     private void type() {
         expect("type");
         Token name = name("type");
-        Map<String, List<Accepted>> relations = new LinkedHashMap<>();
-        if (types.putIfAbsent(name.text(), relations) != null) {
+        Map<String, Member> members = new LinkedHashMap<>();
+        if (types.putIfAbsent(name.text(), members) != null) {
             problem(name, "The type %s is defined twice.".formatted(name.text()));
         }
         expect("{");
-        while (!peek().text().equals("}")) {
-            expect("relation");
-            Token relation = name("relation");
-            expect(":");
-            List<Accepted> accepted = new ArrayList<>();
-            do {
-                accepted.add(accepted());
-            } while (skip("|"));
-            if (relations.putIfAbsent(relation.text(), List.copyOf(accepted)) != null) {
-                problem(relation, "The relation %s is defined twice.".formatted(relation.text()));
+        while (!skip("}")) {
+            Token member;
+            Member definition;
+            if (skip("relation")) {
+                member = name("relation");
+                expect(":");
+                definition = relation();
+            } else if (skip("permission")) {
+                member = name("permission");
+                expect("=");
+                parts = 0;
+                definition = new Permission(expression(0));
+                if (parts > MAX_PARTS) {
+                    problem(member, "A permission has at most %d parts.".formatted(MAX_PARTS));
+                }
+            } else {
+                throw syntax(peek(), "Expected \"relation\", \"permission\" or \"}\"");
+            }
+            if (members.putIfAbsent(member.text(), definition) == null) {
+                defined.putIfAbsent(new Place(name.text(), member.text()), member);
+            } else {
+                problem(member, "%s is defined twice.".formatted(member.text()));
             }
         }
-        expect("}");
-        if (relations.size() > MAX_RELATIONS) {
-            problem(name, "A type has at most %d relations.".formatted(MAX_RELATIONS));
+        if (members.size() > MAX_MEMBERS) {
+            problem(name, "A type has at most %d relations and permissions.".formatted(MAX_MEMBERS));
         }
     }
 
-    private Accepted accepted() {
-        Token type = name("type");
-        Optional<String> relation = skip("#") ? Optional.of(name("relation").text()) : Optional.empty();
-        Accepted accepted = new Accepted(type.text(), relation);
-        references.add(new Reference(accepted, type));
-        return accepted;
+    private Relation relation() {
+        List<Accepted> accepted = new ArrayList<>();
+        do {
+            String type = name("type").text();
+            accepted.add(
+                    new Accepted(type, skip("#") ? Optional.of(name("relation").text()) : Optional.empty()));
+        } while (skip("|"));
+        return new Relation(accepted.stream().distinct().toList());
+    }
+
+    private Expression expression(int nesting) {
+        if (nesting > MAX_NESTING) {
+            throw new SchemaException(List.of(new Problem(
+                    peek().line(), peek().column(), "At most %d nested parentheses.".formatted(MAX_NESTING))));
+        }
+        Expression first = part(nesting);
+        String operator = peek().text();
+        if (!OPERATORS.contains(operator)) {
+            return first;
+        }
+        List<Expression> others = new ArrayList<>();
+        while (skip(operator)) {
+            others.add(part(nesting));
+        }
+        if (OPERATORS.contains(peek().text())) {
+            throw new SchemaException(List.of(new Problem(
+                    peek().line(),
+                    peek().column(),
+                    "Put parentheses around one of the parts: %s and %s are next to each other."
+                            .formatted(operator, peek().text()))));
+        }
+        if (operator.equals("-")) {
+            return new Exclusion(first, List.copyOf(others));
+        }
+        others.addFirst(first);
+        return operator.equals("+") ? new Union(List.copyOf(others)) : new Intersection(List.copyOf(others));
+    }
+
+    private Expression part(int nesting) {
+        if (skip("(")) {
+            Expression inner = expression(nesting + 1);
+            expect(")");
+            return inner;
+        }
+        parts++;
+        String name = name("relation or permission").text();
+        return skip("->") ? new Arrow(name, name("relation or permission").text()) : new Name(name);
     }
 
     private Token name(String what) {
@@ -155,7 +217,9 @@ public final class SchemaParser {
     }
 
     private void problem(Token at, String message) {
-        problems.add(new Problem(at.line(), at.column(), message));
+        if (problems.size() < MAX_PROBLEMS) {
+            problems.add(new Problem(at.line(), at.column(), message));
+        }
     }
 
     private static SchemaException syntax(Token at, String expected) {
@@ -185,6 +249,9 @@ public final class SchemaParser {
                 }
             } else {
                 boolean word = isWord(c);
+                if (text.startsWith("->", i)) {
+                    i++;
+                }
                 do {
                     i++;
                 } while (word && i < text.length() && isWord(text.charAt(i)));

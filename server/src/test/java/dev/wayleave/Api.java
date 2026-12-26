@@ -132,7 +132,7 @@ public class Api {
             return send(
                     HttpMethod.POST,
                     "/v1/check",
-                    Map.of("resource", resource, "relation", relation, "subject", subject));
+                    Map.of("resource", resource, "permission", relation, "subject", subject));
         }
 
         public boolean allowed(String resource, String relation, String subject) {

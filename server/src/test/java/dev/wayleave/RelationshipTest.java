@@ -39,7 +39,7 @@ class RelationshipTest {
         Response anna = client.check("document:roadmap", "viewer", "user:anna").expect(200);
         assertThat(anna.body().path("allowed").asBoolean()).isTrue();
         assertThat(anna.body().path("revision").asLong()).isEqualTo(revision);
-        assertThat(anna.body().path("path"))
+        assertThat(anna.body().at("/explanation/path"))
                 .extracting(step -> step.asString())
                 .containsExactly(
                         "document:roadmap#viewer@group:staff#member",
