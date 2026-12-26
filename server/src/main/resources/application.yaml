@@ -41,6 +41,11 @@ wayleave:
     # Expired relationships grant nothing at once. This is only how soon they are deleted.
     expiry-interval: 5s
 
+  watch:
+    poll-interval: 250ms
+    position-interval: 15s
+    max-streams: 20
+
 server:
   port: 8080
   shutdown: graceful
