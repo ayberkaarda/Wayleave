@@ -50,6 +50,21 @@ public class ApiKeys {
                 .optional();
     }
 
+    MeController.Me describe(Caller caller) {
+        return jdbc.sql("""
+                        select t.name as tenant, k.id, k.name, k.role from api_key k join tenant t on t.id = k.tenant_id
+                         where k.tenant_id = :tenant and k.id = :key
+                        """)
+                .param("tenant", caller.tenant())
+                .param("key", caller.keyId())
+                .query((rs, row) -> new MeController.Me(
+                        rs.getString("tenant"),
+                        rs.getString("id"),
+                        rs.getString("name"),
+                        Role.valueOf(rs.getString("role"))))
+                .single();
+    }
+
     void add(long tenant, NewKey key, String name, Role role) {
         jdbc.sql("insert into api_key (id, tenant_id, name, role, hash) values (:id, :tenant, :name, :role, :hash)")
                 .param("id", key.id())

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
 
 @IntegrationTest
 class TenantTest {
@@ -88,6 +89,18 @@ class TenantTest {
                                     .status())))
                     .containsOnlyOnce(204);
         }
+    }
+
+    @Test
+    void aKeyKnowsWhatItIsGoodFor() {
+        Client admin = api.tenant();
+        Response reader = newKey(admin, "READER");
+        JsonNode me =
+                admin.with(reader.text("secret")).get("/v1/me").expect(200).body();
+        assertThat(me.path("role").asString()).isEqualTo("READER");
+        assertThat(me.path("keyId").asString()).isEqualTo(reader.text("id"));
+        assertThat(me.path("tenant").asString()).isNotEmpty();
+        admin.with("").get("/v1/me").expect(401);
     }
 
     @Test
