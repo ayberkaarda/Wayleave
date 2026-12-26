@@ -1,0 +1,15 @@
+package dev.wayleave.domain;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+/** One fixed state of the relationships of a tenant. Every call reads the same state. */
+public interface Relationships {
+
+    /** A relationship from one of the sets to exactly this subject, if there is one. */
+    Optional<Relationship> naming(Collection<SubjectSet> sets, Subject subject);
+
+    /** The relationships from one of the sets to another set, at most {@code limit} of them. */
+    List<Relationship> toSets(Collection<SubjectSet> sets, int limit);
+}
