@@ -37,4 +37,24 @@ record InMemory(List<Relationship> all) implements Relationships {
                 .limit(limit)
                 .toList();
     }
+
+    @Override
+    public List<Relationship> of(Collection<Place> relations, Collection<Subject> subjects, int limit) {
+        return all.stream()
+                .filter(one -> relations.contains(Place.of(one.resource())) && subjects.contains(one.subject()))
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public List<ObjectRef> singles(Collection<SubjectSet> sets, String type, int limit) {
+        return all.stream()
+                .filter(one ->
+                        sets.contains(one.resource()) && one.subject().set().isEmpty())
+                .map(one -> one.subject().object())
+                .filter(one -> one.type().equals(type))
+                .distinct()
+                .limit(limit)
+                .toList();
+    }
 }

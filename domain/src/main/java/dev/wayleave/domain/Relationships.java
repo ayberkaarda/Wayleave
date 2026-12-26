@@ -15,6 +15,12 @@ public interface Relationships {
      */
     List<Relationship> toSets(Collection<SubjectSet> sets, int limit);
 
+    /** The relationships of these relations that name one of the subjects, at most {@code limit} of them. */
+    List<Relationship> of(Collection<Place> relations, Collection<Subject> subjects, int limit);
+
+    /** The single objects of a type that the sets name directly, each once, at most {@code limit} of them. */
+    List<ObjectRef> singles(Collection<SubjectSet> sets, String type, int limit);
+
     /** All relationships of one set in a stable order, at most {@code limit} of them. */
     List<Relationship> of(SubjectSet set, int limit);
 }

@@ -1,11 +1,10 @@
 package dev.wayleave.domain;
 
-import dev.wayleave.domain.SchemaRules.Place;
+import dev.wayleave.domain.SchemaRules.Facts;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * The types of objects with their relations and permissions. Always valid: {@link SchemaParser} is the only way to get
@@ -37,11 +36,10 @@ public final class Schema {
     }
 
     private final Map<String, Map<String, Member>> types;
-    /** Members that depend on an exclusion. */
-    private final Set<Place> excluding;
+    private final Facts facts;
 
-    Schema(Map<String, Map<String, Member>> types, Set<Place> excluding) {
-        this.excluding = Set.copyOf(excluding);
+    Schema(Map<String, Map<String, Member>> types, Facts facts) {
+        this.facts = facts;
         this.types = Collections.unmodifiableMap(types);
     }
 
@@ -83,34 +81,49 @@ public final class Schema {
 
     /** Why the schema does not know the set, or empty if it does. */
     public Optional<String> problemWith(SubjectSet set) {
-        Map<String, Member> members = types.get(set.object().type());
+        return problemWith(Place.of(set));
+    }
+
+    /** Why the schema does not know the relation or permission, or empty if it does. */
+    public Optional<String> problemWith(Place place) {
+        Map<String, Member> members = types.get(place.type());
         if (members == null) {
-            return Optional.of(noType(set.object().type()));
+            return Optional.of(noType(place.type()));
         }
-        return members.containsKey(set.relation())
+        return members.containsKey(place.member())
                 ? Optional.empty()
-                : Optional.of("The type %s has no relation or permission %s."
-                        .formatted(set.object().type(), set.relation()));
+                : Optional.of("The type %s has no relation or permission %s.".formatted(place.type(), place.member()));
+    }
+
+    /** Why the schema does not know the type, or empty if it does. */
+    public Optional<String> problemWithType(String type) {
+        return types.containsKey(type) ? Optional.empty() : Optional.of(noType(type));
     }
 
     /** Why nothing can be known about the subject, or empty if the schema knows it. */
     public Optional<String> problemWith(Subject subject) {
         String type = subject.object().type();
-        return subject.set()
-                .map(this::problemWith)
-                .orElseGet(() -> types.containsKey(type) ? Optional.empty() : Optional.of(noType(type)));
+        return subject.set().map(this::problemWith).orElseGet(() -> problemWithType(type));
     }
 
     /**
      * Why the set cannot be checked for this subject, or empty if it can. A group can be allowed while one of its members
      * is excluded, so a rule with an exclusion says nothing about everybody in a group.
      */
-    public Optional<String> cannotAnswer(SubjectSet set, Subject subject) {
-        Place place = new Place(set.object().type(), set.relation());
-        return subject.set().isPresent() && excluding.contains(place)
+    public Optional<String> cannotAnswer(Place place, Subject subject) {
+        return subject.set().isPresent() && facts.excluding().contains(place)
                 ? Optional.of("%s excludes somebody, so it can only be checked for a single object and not for %s."
                         .formatted(place, subject))
                 : Optional.empty();
+    }
+
+    /** Whether everybody who is reached by following relationships has the permission, without any further condition. */
+    public boolean isUnconditional(Place place) {
+        return !facts.conditional().contains(place);
+    }
+
+    Member member(Place place) {
+        return types.get(place.type()).get(place.member());
     }
 
     private static String noType(String type) {

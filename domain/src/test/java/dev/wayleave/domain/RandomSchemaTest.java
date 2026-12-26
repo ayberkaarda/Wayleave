@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.ShrinkingMode;
@@ -58,6 +60,7 @@ class RandomSchemaTest {
             }
         }
         rememberedAnswersChangeNothing(random, schema, all, reference, List.copyOf(objects));
+        listsNameEverybodyAndNobodyElse(schema, all, check, reference, List.copyOf(objects));
         smallLimitsNeverChangeAnAnswer(random, schema, all, reference, List.copyOf(objects));
         everybodyInAnAllowedGroupIsAllowed(random, schema, check, reference, List.copyOf(objects));
         Statistics.collect(
@@ -101,6 +104,76 @@ class RandomSchemaTest {
                 .isEqualTo(reference.contains(set, user)));
     }
 
+    private static void listsNameEverybodyAndNobodyElse(
+            Schema schema, List<Relationship> all, Check check, ReferenceEvaluator reference, List<ObjectRef> objects) {
+        Limits limits = new Limits(1_000, 1_000_000);
+        Relationships state = new InMemory(all);
+        for (String type : TYPES) {
+            for (String member : schema.types().get(type).keySet()) {
+                Place place = new Place(type, member);
+                boolean exact = schema.isUnconditional(place);
+                for (ObjectRef user : objects) {
+                    if (!user.type().equals("user")) {
+                        continue;
+                    }
+                    Subject subject = new Subject.One(user);
+                    Set<String> listed = new HashSet<>(Candidates.resources(schema, state, limits, place, subject));
+                    if (!exact) {
+                        listed.removeIf(id -> !check.check(new SubjectSet(new ObjectRef(type, id), member), subject)
+                                .allowed());
+                    }
+                    assertThat(listed)
+                            .as("%s for %s in %s", place, user, all)
+                            .isEqualTo(
+                                    ids(objects, type, one -> reference.contains(new SubjectSet(one, member), user)));
+                }
+                for (ObjectRef object : objects) {
+                    if (!object.type().equals(type)) {
+                        continue;
+                    }
+                    SubjectSet set = new SubjectSet(object, member);
+                    Set<String> listed = new HashSet<>(Candidates.subjects(schema, state, limits, set, "user"));
+                    if (!exact) {
+                        listed.removeIf(id -> !check.check(set, new Subject.One(new ObjectRef("user", id)))
+                                .allowed());
+                    }
+                    assertThat(listed)
+                            .as("users in %s in %s", set, all)
+                            .isEqualTo(ids(objects, "user", one -> reference.contains(set, one)));
+                }
+                Statistics.label("lists").collect(exact ? "exact" : "checked");
+            }
+        }
+        // Everybody in a group as the subject.
+        for (ObjectRef object : objects) {
+            for (String member : schema.types().get(object.type()).keySet()) {
+                Subject group = new Subject.Everybody(new SubjectSet(object, member));
+                Place place = new Place("a", "p1");
+                if (schema.cannotAnswer(place, group).isPresent()) {
+                    continue;
+                }
+                Set<String> listed = new HashSet<>(Candidates.resources(schema, state, limits, place, group));
+                if (!schema.isUnconditional(place)) {
+                    listed.removeIf(id -> !check.check(new SubjectSet(new ObjectRef("a", id), "p1"), group)
+                            .allowed());
+                }
+                assertThat(listed)
+                        .isEqualTo(ids(
+                                objects,
+                                "a",
+                                one -> check.check(new SubjectSet(one, "p1"), group)
+                                        .allowed()));
+            }
+        }
+    }
+
+    private static Set<String> ids(List<ObjectRef> objects, String type, Predicate<ObjectRef> wanted) {
+        return objects.stream()
+                .filter(one -> one.type().equals(type) && wanted.test(one))
+                .map(ObjectRef::id)
+                .collect(Collectors.toSet());
+    }
+
     private static void smallLimitsNeverChangeAnAnswer(
             Random random,
             Schema schema,
@@ -133,7 +206,7 @@ class RandomSchemaTest {
             SubjectSet set = anySet(random, schema, objects);
             SubjectSet group = anySet(random, schema, objects);
             Subject subject = new Subject.Everybody(group);
-            if (set.equals(group) || schema.cannotAnswer(set, subject).isPresent()) {
+            if (set.equals(group) || schema.cannotAnswer(Place.of(set), subject).isPresent()) {
                 continue;
             }
             boolean allowed = check.check(set, subject).allowed();
