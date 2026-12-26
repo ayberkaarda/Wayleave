@@ -10,6 +10,8 @@ public interface Relationships {
     /** A relationship from one of the sets to exactly this subject, if there is one. */
     Optional<Relationship> naming(Collection<SubjectSet> sets, Subject subject);
 
-    /** The relationships from one of the sets to another set, at most {@code limit} of them. */
+    /**
+     * The sets that the given sets refer to, each with one relationship that leads to it, at most {@code limit} of them.
+     */
     List<Relationship> toSets(Collection<SubjectSet> sets, int limit);
 }

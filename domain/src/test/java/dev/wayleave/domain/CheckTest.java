@@ -85,6 +85,21 @@ class CheckTest {
                 .isThrownBy(() -> check(state, "document:a#viewer", "user:anna"));
     }
 
+    @Test
+    void countsSetsAndNotTheWaysToThem() {
+        // 101 groups that all refer to the same 100 groups: 10,100 relationships, but only 202 sets.
+        List<Relationship> all = new java.util.ArrayList<>();
+        for (int outer = 0; outer <= 100; outer++) {
+            all.add(Relationship.parse("document:a#viewer@group:o" + outer + "#member"));
+            for (int inner = 0; inner < 100; inner++) {
+                all.add(Relationship.parse("group:o" + outer + "#member@group:i" + inner + "#member"));
+            }
+        }
+        all.add(Relationship.parse("group:i99#member@user:anna"));
+        assertThat(check(new InMemory(all), "document:a#viewer", "user:anna").allowed())
+                .isTrue();
+    }
+
     /** Compares with everything that follows from the relationships, computed without any idea of a path. */
     @Property(tries = 2_000)
     void agreesWithTheClosureOfRandomGraphs(@ForAll("graphs") List<Relationship> all) {

@@ -1,8 +1,10 @@
 package dev.wayleave.domain;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 record InMemory(List<Relationship> all) implements Relationships {
 
@@ -20,9 +22,10 @@ record InMemory(List<Relationship> all) implements Relationships {
 
     @Override
     public List<Relationship> toSets(Collection<SubjectSet> sets, int limit) {
+        Set<Subject> found = new HashSet<>();
         return all.stream()
-                .filter(one ->
-                        sets.contains(one.resource()) && one.subject().set().isPresent())
+                .filter(one -> sets.contains(one.resource()))
+                .filter(one -> one.subject().set().isPresent() && found.add(one.subject()))
                 .limit(limit)
                 .toList();
     }
