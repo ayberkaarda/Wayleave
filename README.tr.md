@@ -9,7 +9,7 @@
 
 <p align="center"><a href="README.md">English</a> | Türkçe</p>
 
-> **Geliştirme sürüyor.** 6 fazın üçü bitti: ilişkiler, hesaplanan izinleri olan şema dili, yanıtını açıklayan kontrol, tutarlılık belirteçleri, önbellek, listeler ve süresi dolan ilişkiler. Değişiklik akışı, istemci kitaplığı ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
+> **Geliştirme sürüyor.** 6 fazın üçü bitti. Dördüncü fazdan listeler, süresi dolan ilişkiler, değişiklik akışı ve Java istemci kitaplığı hazır. gRPC API ve konsol sırada. [Plan](docs/architecture.md#phases) (İngilizce).
 
 ## Hızlı başlangıç
 
@@ -66,6 +66,36 @@ Her yazma bir belirteç döndürür. Bu belirteci taşıyan kontrol, hangi sunuc
 ```
 
 `consistency` verilmezse kontrol en son durumu kullanır.
+
+## Java uygulamasında
+
+`client` modülü Java 21 ister. Spring Security ile izin bir anotasyondur:
+
+```java
+@Bean
+WayleaveAuthorization wayleave() {
+    return new WayleaveAuthorization(new WayleaveClient(URI.create("http://localhost:8080"), apiKey));
+}
+
+@Bean
+static MethodSecurityExpressionHandler expressions(WayleaveAuthorization wayleave) {
+    var handler = new DefaultMethodSecurityExpressionHandler();
+    handler.setPermissionEvaluator(wayleave);
+    return handler;
+}
+
+@GetMapping("/documents/{id}")
+@PreAuthorize("hasPermission(#id, 'document', 'view')")
+public Document document(@PathVariable String id) { ... }
+```
+
+Servis yanıt vermezse erişim reddedilir.
+
+Her yazma, sırasıyla bir akıştan da gelir. Akış kesilirse son belirteçten devam eder:
+
+```java
+client.watch(lastToken, event -> index.apply(event.changes(), event.token()));
+```
 
 ## Belgeler
 

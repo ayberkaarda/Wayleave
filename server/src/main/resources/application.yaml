@@ -1,4 +1,7 @@
 spring:
+  lifecycle:
+    # A stream whose listener does not read would hold back the end for longer. Docker waits ten seconds.
+    timeout-per-shutdown-phase: 8s
   application:
     name: wayleave
   threads:
@@ -40,6 +43,11 @@ wayleave:
     clean-up-interval: 1m
     # Expired relationships grant nothing at once. This is only how soon they are deleted.
     expiry-interval: 5s
+
+  watch:
+    poll-interval: 250ms
+    position-interval: 15s
+    max-streams: 20
 
 server:
   port: 8080

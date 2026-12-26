@@ -9,7 +9,7 @@
 
 <p align="center">English | <a href="README.tr.md">Türkçe</a></p>
 
-> **Work in progress.** Phase 3 of 6 is done: relationships, a schema language with computed permissions, checks that explain their answer, consistency tokens, caching, lists and relationships that expire. A stream of changes, a client library and the console follow. See the [plan](docs/architecture.md#phases).
+> **Work in progress.** Phase 3 of 6 is done, and phase 4 has lists, relationships that expire, a stream of changes and a Java client library. A gRPC API and the console follow. See the [plan](docs/architecture.md#phases).
 
 ## Quick start
 
@@ -66,6 +66,36 @@ Every write returns a token. A check that carries it never uses an older state, 
 ```
 
 Without `consistency`, a check uses the latest state.
+
+## In a Java application
+
+The `client` module needs Java 21. With Spring Security, a permission is an annotation:
+
+```java
+@Bean
+WayleaveAuthorization wayleave() {
+    return new WayleaveAuthorization(new WayleaveClient(URI.create("http://localhost:8080"), apiKey));
+}
+
+@Bean
+static MethodSecurityExpressionHandler expressions(WayleaveAuthorization wayleave) {
+    var handler = new DefaultMethodSecurityExpressionHandler();
+    handler.setPermissionEvaluator(wayleave);
+    return handler;
+}
+
+@GetMapping("/documents/{id}")
+@PreAuthorize("hasPermission(#id, 'document', 'view')")
+public Document document(@PathVariable String id) { ... }
+```
+
+If the service does not answer, access is denied.
+
+Every write also arrives on a stream, in order. After a break it goes on from the last token:
+
+```java
+client.watch(lastToken, event -> index.apply(event.changes(), event.token()));
+```
 
 ## Documentation
 

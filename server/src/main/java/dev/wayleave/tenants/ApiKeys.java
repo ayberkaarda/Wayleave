@@ -38,6 +38,18 @@ public class ApiKeys {
                 .optional();
     }
 
+    /** The last committed state of the tenant, or empty if the key was revoked. */
+    public Optional<State> stateFor(Caller caller) {
+        return jdbc.sql("select" + Revisions.STATE + """
+                          from api_key k join tenant t on t.id = k.tenant_id
+                         where k.tenant_id = :tenant and k.id = :key and k.revoked_at is null
+                        """)
+                .param("tenant", caller.tenant())
+                .param("key", caller.keyId())
+                .query((rs, row) -> Revisions.state(rs))
+                .optional();
+    }
+
     void add(long tenant, NewKey key, String name, Role role) {
         jdbc.sql("insert into api_key (id, tenant_id, name, role, hash) values (:id, :tenant, :name, :role, :hash)")
                 .param("id", key.id())

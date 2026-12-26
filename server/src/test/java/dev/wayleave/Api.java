@@ -82,6 +82,10 @@ public class Api {
             this.secret = secret;
         }
 
+        public String secret() {
+            return secret;
+        }
+
         /** The same tenant with another key. */
         public Client with(String otherSecret) {
             return new Client(otherSecret);

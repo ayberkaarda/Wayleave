@@ -4,6 +4,7 @@
 !*.kts
 !*.lockfile
 !gradle.properties
+!client
 !domain
 !server
 **/build

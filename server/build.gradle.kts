@@ -22,6 +22,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.awaitility:awaitility")
     testImplementation(libs.archunit)
+    testImplementation(project(":client"))
     testImplementation(libs.jqwik)
 }
 

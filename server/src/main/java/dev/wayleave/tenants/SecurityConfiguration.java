@@ -1,6 +1,7 @@
 package dev.wayleave.tenants;
 
 import dev.wayleave.web.Problems;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,6 +39,9 @@ class SecurityConfiguration {
     @Bean
     SecurityFilterChain api(HttpSecurity http, ApiKeys keys, JsonMapper json) throws Exception {
         return http.authorizeHttpRequests(requests -> requests
+                        // The server itself ends a stream or reports an error. The request was checked when it came in.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR, DispatcherType.INCLUDE)
+                        .permitAll()
                         // On a port of their own that is not published.
                         .requestMatchers(EndpointRequest.toAnyEndpoint())
                         .permitAll()

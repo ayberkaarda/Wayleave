@@ -33,13 +33,24 @@ public class RelationshipStore implements StoredShapes {
             Relationship relationship,
             @Nullable Instant expiresAt) {}
 
+    /** What a write did to one relationship. */
+    public record Recorded(
+            long revision,
+            boolean created,
+            Relationship relationship,
+            @Nullable Instant expiresAt) {}
+
     private static final String COLUMNS =
             " r.created_revision, r.position, r.object_type, r.object_id, r.relation, r.subject_type, r.subject_id, r.subject_relation, r.expires_at ";
 
+    /**
+     * The last condition means "= 9223372036854775807". Written like that, the partial indexes for other questions would
+     * fit too, and a new database without statistics takes one that reads every relationship of the same kind.
+     */
     private static final String THIS_ONE = """
              where tenant_id = :tenant and object_type = :objectType and object_id = :objectId and relation = :relation
                and subject_type = :subjectType and subject_id = :subjectId and subject_relation = :subjectRelation
-               and deleted_revision = 9223372036854775807
+               and deleted_revision >= 9223372036854775807
             """;
 
     private static final String IN_SETS = """
@@ -213,15 +224,16 @@ public class RelationshipStore implements StoredShapes {
                 == 1;
     }
 
-    /** Makes room for a new row if the old one has expired or, if {@code always}, expires at another time. */
-    void replace(long tenant, Relationship one, @Nullable Instant expiresAt, boolean always, long revision) {
-        named("update relationship set deleted_revision = :revision" + THIS_ONE + """
+    /** Makes room for a new row, and returns true, if the old one has expired or, if {@code always}, expires at another time. */
+    boolean replace(long tenant, Relationship one, @Nullable Instant expiresAt, boolean always, long revision) {
+        return named("update relationship set deleted_revision = :revision" + THIS_ONE + """
                  and (expires_at <= statement_timestamp() or (:always and expires_at <> :expiresAt))
                 """, tenant, one)
-                .param("revision", revision)
-                .param("always", always)
-                .param("expiresAt", expiry(expiresAt))
-                .update();
+                        .param("revision", revision)
+                        .param("always", always)
+                        .param("expiresAt", expiry(expiresAt))
+                        .update()
+                == 1;
     }
 
     /** Returns false if it exists already. */
@@ -276,6 +288,29 @@ public class RelationshipStore implements StoredShapes {
                         new Cursor(rs.getLong("created_revision"), rs.getInt("position")),
                         relationship(rs),
                         expiresAt(rs)))
+                .list();
+    }
+
+    /**
+     * What the writes after {@code after} up to {@code last} did, in their order. Within a write deletions come first: a
+     * relationship that got another end is deleted and created. Complete only if {@code after} is still readable.
+     */
+    public List<Recorded> changes(long tenant, long after, long last) {
+        return jdbc.sql("""
+                        select * from (
+                            select created_revision as at, true as is_new, r.* from relationship r
+                             where tenant_id = :tenant and created_revision > :after and created_revision <= :last
+                            union all
+                            select deleted_revision as at, false as is_new, r.* from relationship r
+                             where tenant_id = :tenant and deleted_revision > :after and deleted_revision <= :last
+                               and deleted_revision <> 9223372036854775807) change
+                         order by at, is_new, created_revision, position
+                        """)
+                .param("tenant", tenant)
+                .param("after", after)
+                .param("last", last)
+                .query((rs, row) ->
+                        new Recorded(rs.getLong("at"), rs.getBoolean("is_new"), relationship(rs), expiresAt(rs)))
                 .list();
     }
 

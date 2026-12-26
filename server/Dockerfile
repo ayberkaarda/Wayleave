@@ -2,6 +2,7 @@ FROM eclipse-temurin:25-jdk-alpine AS build
 WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties settings-gradle.lockfile* buildscript-gradle.lockfile* gradle.lockfile* ./
 COPY gradle gradle
+COPY client client
 COPY domain domain
 COPY server server
 RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon --console=plain :server:bootJar \
