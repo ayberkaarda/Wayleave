@@ -55,6 +55,9 @@ public final class SchemaParser {
             throw new SchemaException(
                     List.of(new Problem(1, 1, "A schema has at most %d characters.".formatted(MAX_LENGTH))));
         }
+        if (text.chars().anyMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t')) {
+            throw new SchemaException(List.of(new Problem(1, 1, "A schema is plain text without control characters.")));
+        }
         return new SchemaParser(tokens(text)).schema();
     }
 
@@ -169,14 +172,17 @@ public final class SchemaParser {
         while (i < text.length()) {
             char c = text.charAt(i);
             int start = i;
-            if (c == '\n') {
+            if (isLineEnd(c)) {
+                // A line ends with LF, CR or both.
+                i += text.startsWith("\r\n", i) ? 2 : 1;
                 line++;
-                lineStart = ++i;
-            } else if (c == ' ' || c == '\t' || c == '\r') {
+                lineStart = i;
+            } else if (c == ' ' || c == '\t') {
                 i++;
             } else if (text.startsWith("//", i)) {
-                int end = text.indexOf('\n', i);
-                i = end < 0 ? text.length() : end;
+                while (i < text.length() && !isLineEnd(text.charAt(i))) {
+                    i++;
+                }
             } else {
                 boolean word = isWord(c);
                 do {
@@ -187,6 +193,10 @@ public final class SchemaParser {
         }
         tokens.add(new Token("", line, i - lineStart + 1));
         return tokens;
+    }
+
+    private static boolean isLineEnd(char c) {
+        return c == '\n' || c == '\r';
     }
 
     private static boolean isWord(char c) {

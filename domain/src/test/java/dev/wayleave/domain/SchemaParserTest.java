@@ -58,6 +58,18 @@ class SchemaParserTest {
     }
 
     @Test
+    void acceptsEveryKindOfLineEnd() {
+        for (String end : List.of("\n", "\r", "\r\n")) {
+            assertThat(SchemaParser.parse(String.join(end, "// comment", "type user {}", "type group {}"))
+                            .types())
+                    .hasSize(2);
+            assertThat(problems(String.join(end, "// comment", "type user {}", "$")))
+                    .containsExactly(new Problem(3, 1, "Expected \"type\", found \"$\"."));
+        }
+        assertThat(problems("type user {} // \0")).hasSize(1);
+    }
+
+    @Test
     void limitsTheSize() {
         assertThat(problems(" ".repeat(SchemaParser.MAX_LENGTH + 1))).hasSize(1);
         StringBuilder many = new StringBuilder();
