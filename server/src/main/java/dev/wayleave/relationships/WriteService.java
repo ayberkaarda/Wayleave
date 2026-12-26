@@ -20,6 +20,8 @@ import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class WriteService {
@@ -104,9 +106,12 @@ public class WriteService {
                 throw new ApiException(HttpStatus.CONFLICT, "relationship_exists", one + " exists already.");
             }
         }
-        for (Change change : changes) {
-            changed.get(change.operation()).increment();
-        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                changes.forEach(change -> changed.get(change.operation()).increment());
+            }
+        });
         return revision;
     }
 }

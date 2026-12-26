@@ -28,7 +28,7 @@ public class Expiry {
 
     Expiry(RelationshipStore store, Revisions revisions, TransactionTemplate transaction, MeterRegistry metrics) {
         this.expired = Counter.builder("wayleave.expired")
-                .description("Relationships that were deleted because they had reached their end")
+                .description("Relationships that the regular run deleted because they had reached their end")
                 .register(metrics);
         this.store = store;
         this.revisions = revisions;

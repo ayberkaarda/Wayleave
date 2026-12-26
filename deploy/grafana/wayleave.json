@@ -68,7 +68,7 @@
     {
       "id": 2,
       "title": "Answered from memory",
-      "description": "The share of checks that needed no evaluation.",
+      "description": "The share of checks that were known already.",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -112,7 +112,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(wayleave_checks_total{source!=\"evaluated\"}[5m])) / sum(rate(wayleave_checks_total[5m]))",
+          "expr": "sum(rate(wayleave_checks_total{source=\"memory\"}[5m])) / sum(rate(wayleave_checks_total[5m]))",
           "legendFormat": ""
         }
       ],

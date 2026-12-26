@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
@@ -38,12 +37,7 @@ class BodyLimit extends OncePerRequestFilter {
                 ? new byte[MAX_BYTES + 1]
                 : request.getInputStream().readNBytes(MAX_BYTES + 1);
         if (body.length > MAX_BYTES) {
-            HttpStatus status = HttpStatus.CONTENT_TOO_LARGE;
-            response.setStatus(status.value());
-            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-            json.writeValue(
-                    response.getOutputStream(),
-                    Problems.problem(status, "body_too_large", status.getReasonPhrase(), "The limit is 2 MB."));
+            Failures.write(json, response, HttpStatus.CONTENT_TOO_LARGE, "body_too_large", "The limit is 2 MB.");
             return;
         }
         chain.doFilter(new Read(request, body), response);

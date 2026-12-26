@@ -62,7 +62,7 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = Problems.problem(
                 HttpStatus.BAD_REQUEST, "invalid_request", "Invalid request", "The request has invalid values.");
         problem.setProperty("violations", sorted);
-        return new ResponseEntity<>(problem, headers, HttpStatus.BAD_REQUEST);
+        return new ResponseEntity<>(Failures.counted(problem), headers, HttpStatus.BAD_REQUEST);
     }
 
     /** Problems that Spring creates itself, for example for a malformed body, get a code as well. */
@@ -76,6 +76,7 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
                 problem.setProperty(
                         "code", known == null ? "error" : known.name().toLowerCase(Locale.ROOT));
             }
+            Failures.counted(problem);
         }
         return new ResponseEntity<>(body, headers, status);
     }

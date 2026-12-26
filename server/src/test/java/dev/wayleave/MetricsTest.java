@@ -46,6 +46,18 @@ class MetricsTest {
     }
 
     @Test
+    void countsWhatFiltersAndSpringRefuse() {
+        Client client = api.tenant();
+        assertThat(count("wayleave.failures", "code", "unavailable")).isZero();
+        client.with("wl_wrong").get("/v1/schema").expect(401);
+        client.get("/v1/audit?limit=0").expect(400);
+        client.get("/v1/audit?action=NOTHING").expect(400);
+        assertThat(count("wayleave.failures", "code", "unauthenticated")).isEqualTo(1);
+        assertThat(count("wayleave.failures", "code", "invalid_request")).isEqualTo(1);
+        assertThat(count("wayleave.failures", "code", "bad_request")).isEqualTo(1);
+    }
+
+    @Test
     void countsChangesAndRefusals() {
         Client client = api.documents();
         double created = count("wayleave.changes", "operation", "CREATE");
