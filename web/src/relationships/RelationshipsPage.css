@@ -1,0 +1,38 @@
+.relationships th:nth-child(1) {
+  width: 28%;
+}
+.relationships th:nth-child(2) {
+  width: 15%;
+}
+.relationships th:nth-child(4) {
+  width: 17%;
+}
+.relationships th:nth-child(5) {
+  width: 5rem;
+}
+.written {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin-bottom: 1.25rem;
+}
+.written > svg {
+  margin-top: 1px;
+}
+
+@media (max-width: 56.24rem) {
+  .rows.relationships tr {
+    position: relative;
+  }
+  .rows.relationships :is(th, td) {
+    width: auto;
+  }
+  .rows.relationships.editable tbody th {
+    padding-right: 4.5rem;
+  }
+  .rows.relationships .end {
+    position: absolute;
+    top: 0.25rem;
+    right: 0;
+  }
+}
