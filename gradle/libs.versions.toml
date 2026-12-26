@@ -5,6 +5,9 @@ springdoc = "3.3.1"
 jqwik = "1.10.2"
 archunit = "1.5.1"
 errorprone = "2.54.0"
+# Both as in the Spring Boot BOM, which decides about the libraries.
+protobuf = "4.36.2"
+grpc = "1.84.1"
 palantir-format = "2.103.0"
 
 [libraries]
@@ -15,6 +18,7 @@ archunit = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "arc
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
 
 [plugins]
+protobuf = { id = "com.google.protobuf", version = "0.10.1" }
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 errorprone = { id = "net.ltgt.errorprone", version = "5.2.0" }
 spotless = { id = "com.diffplug.spotless", version = "8.9.0" }

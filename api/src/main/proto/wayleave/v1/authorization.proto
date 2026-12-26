@@ -1,0 +1,161 @@
+syntax = "proto3";
+
+package wayleave.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "dev.wayleave.api.v1";
+
+// Asks and tells who may do what. The same rules, limits and answers as the HTTP API.
+//
+// Every call needs the metadata "authorization: Bearer <API key>". A failed call carries a google.rpc.ErrorInfo whose
+// reason is the code of the HTTP API, for example "limit_exceeded". Without an answer, access must be denied.
+//
+// Objects are written as "document:roadmap", subjects as "user:anna" or "group:design#member", and relationships as
+// "document:roadmap#viewer@user:anna".
+service Authorization {
+  // Whether a subject has a permission on a resource.
+  rpc Check(CheckRequest) returns (CheckResponse);
+  // The objects of a type that a subject has a permission on.
+  rpc ListResources(ListResourcesRequest) returns (ListResponse);
+  // The objects of a type, for example users, that have a permission on a resource.
+  rpc ListSubjects(ListSubjectsRequest) returns (ListResponse);
+  // Makes all changes or none. Needs a key with the role WRITER.
+  rpc Write(WriteRequest) returns (WriteResponse);
+  // Every write in order and without gaps. The stream can end at any time; go on with the last token.
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
+}
+
+// How old the state may be that answers a question. The latest one if nothing is set.
+message Consistency {
+  oneof requirement {
+    google.protobuf.Empty full = 1;
+    // A token of a write or an answer. The state is at least as new.
+    string at_least = 2;
+    // A few seconds old, but probably in memory.
+    google.protobuf.Empty minimize_latency = 3;
+  }
+}
+
+message CheckRequest {
+  string resource = 1;
+  // Or a relation.
+  string permission = 2;
+  string subject = 3;
+  Consistency consistency = 4;
+  // Whether the answer should say why.
+  bool explain = 5;
+}
+
+message CheckResponse {
+  bool allowed = 1;
+  // Names the state that the answer is about.
+  string token = 2;
+  // The reasons from the outside to the inside, if they were asked for.
+  repeated Step explanation = 3;
+}
+
+// One question on the way to the answer. A list and not a tree, because messages cannot be nested deeply.
+message Step {
+  // A step belongs to the last one before it with a smaller depth.
+  int32 depth = 1;
+  string question = 2;
+  // How the permission is computed, or empty.
+  string rule = 3;
+  bool allowed = 4;
+  // The relationships that lead to the subject or to the next step.
+  repeated string path = 5;
+  // False if some reasons were left out because there were too many.
+  bool complete = 6;
+}
+
+message ListResourcesRequest {
+  string type = 1;
+  string permission = 2;
+  string subject = 3;
+  // Not together with a cursor.
+  Consistency consistency = 4;
+  // From the page before.
+  string cursor = 5;
+  // At most 200, or 50 if it is not set.
+  int32 limit = 6;
+}
+
+message ListSubjectsRequest {
+  string resource = 1;
+  string permission = 2;
+  string type = 3;
+  Consistency consistency = 4;
+  string cursor = 5;
+  int32 limit = 6;
+}
+
+message ListResponse {
+  repeated string items = 1;
+  // Empty on the last page. Only this tells the end: a page can have fewer items than asked for.
+  string next_cursor = 2;
+  string token = 3;
+}
+
+message WriteRequest {
+  repeated Change changes = 1;
+  // What must be true before. Otherwise nothing changes.
+  repeated Precondition preconditions = 2;
+}
+
+message Change {
+  enum Operation {
+    OPERATION_UNSPECIFIED = 0;
+    // Fails if the relationship exists.
+    OPERATION_CREATE = 1;
+    // Creates the relationship unless it exists.
+    OPERATION_TOUCH = 2;
+    // Deletes the relationship if it exists.
+    OPERATION_DELETE = 3;
+  }
+
+  Operation operation = 1;
+  string relationship = 2;
+  // When it ends by itself. Not for a deletion.
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message Precondition {
+  bool exists = 1;
+  string relationship = 2;
+}
+
+message WriteResponse {
+  // Names the state after the write.
+  string token = 1;
+}
+
+message WatchRequest {
+  // Where to go on, or empty for everything from now on.
+  string after = 1;
+}
+
+message WatchResponse {
+  // Everything up to here was sent. Store it together with what you made of the event.
+  string token = 1;
+  // Missing if nothing happened and the stream only shows that it is alive.
+  Written written = 2;
+}
+
+// Everything that one write did.
+message Written {
+  google.protobuf.Timestamp at = 1;
+  // The version of the schema that the write put in force, or 0.
+  int32 schema_version = 2;
+  // Deletions first.
+  repeated Changed changes = 3;
+}
+
+message Changed {
+  // False if the relationship was deleted or ended.
+  bool created = 1;
+  string relationship = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
