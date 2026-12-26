@@ -4,7 +4,7 @@ import dev.wayleave.checks.Checks.CheckRequest;
 import dev.wayleave.checks.Checks.CheckResponse;
 import dev.wayleave.checks.Checks.ExpandRequest;
 import dev.wayleave.checks.Checks.ExpandResponse;
-import dev.wayleave.checks.Lists.Page;
+import dev.wayleave.checks.Lists.ObjectPage;
 import dev.wayleave.checks.Lists.ResourcesRequest;
 import dev.wayleave.checks.Lists.SubjectsRequest;
 import dev.wayleave.tenants.Caller;
@@ -39,13 +39,13 @@ class CheckController {
 
     /** The objects of a type that the subject has the permission on. */
     @PostMapping("/v1/list-resources")
-    Page resources(@AuthenticationPrincipal Caller caller, @Valid @RequestBody ResourcesRequest request) {
+    ObjectPage resources(@AuthenticationPrincipal Caller caller, @Valid @RequestBody ResourcesRequest request) {
         return lists.resources(caller, request);
     }
 
     /** The objects of a type, for example users, that have the permission on the resource. */
     @PostMapping("/v1/list-subjects")
-    Page subjects(@AuthenticationPrincipal Caller caller, @Valid @RequestBody SubjectsRequest request) {
+    ObjectPage subjects(@AuthenticationPrincipal Caller caller, @Valid @RequestBody SubjectsRequest request) {
         return lists.subjects(caller, request);
     }
 }

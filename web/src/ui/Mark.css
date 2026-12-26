@@ -1,0 +1,31 @@
+.mark-ground {
+  fill: var(--yew);
+}
+.allow > .mark-ground {
+  fill: var(--allow);
+}
+.deny > .mark-ground {
+  fill: var(--deny);
+}
+.mark-sign {
+  stroke: #ffffff;
+}
+.plain > .mark-sign {
+  stroke: var(--slate);
+}
+
+.result {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  white-space: nowrap;
+  /* On the line of the words next to it, not on its own baseline. */
+  vertical-align: top;
+}
+.result.allow {
+  color: var(--allow);
+}
+.result.deny {
+  color: var(--deny);
+}

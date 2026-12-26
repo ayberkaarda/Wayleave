@@ -30,7 +30,7 @@ class RelationshipController {
     record Item(Relationship relationship, @Nullable Instant expiresAt) {}
 
     /** {@code nextCursor} is null on the last page. */
-    record Page(List<Item> items, @Nullable String nextCursor) {}
+    record RelationshipPage(List<Item> items, @Nullable String nextCursor) {}
 
     private final WriteService writes;
     private final RelationshipStore store;
@@ -52,7 +52,7 @@ class RelationshipController {
 
     /** The relationships that exist now, oldest first. */
     @GetMapping
-    Page list(
+    RelationshipPage list(
             @AuthenticationPrincipal Caller caller,
             @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String objectType,
             @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String objectId,
@@ -64,7 +64,7 @@ class RelationshipController {
         Filter filter = new Filter(objectType, objectId, relation, subjectType, subjectId);
         List<RelationshipStore.Row> rows = store.list(caller.tenant(), filter, Cursor.parse(cursor), limit + 1);
         List<RelationshipStore.Row> page = rows.subList(0, Math.min(limit, rows.size()));
-        return new Page(
+        return new RelationshipPage(
                 page.stream()
                         .map(row -> new Item(row.relationship(), row.expiresAt()))
                         .toList(),

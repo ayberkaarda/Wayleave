@@ -9,7 +9,7 @@ import dev.wayleave.api.v1.WatchResponse;
 import dev.wayleave.api.v1.Written;
 import dev.wayleave.checks.Consistency;
 import dev.wayleave.checks.Consistency.Mode;
-import dev.wayleave.checks.Lists.Page;
+import dev.wayleave.checks.Lists;
 import dev.wayleave.domain.Explanation;
 import dev.wayleave.domain.ObjectRef;
 import dev.wayleave.domain.Relationship;
@@ -87,7 +87,7 @@ final class Translation {
         }
     }
 
-    static ListResponse page(Page page) {
+    static ListResponse page(Lists.ObjectPage page) {
         ListResponse.Builder response = ListResponse.newBuilder()
                 .addAllItems(page.items().stream().map(ObjectRef::toString).toList())
                 .setToken(page.token());

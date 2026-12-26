@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 class AuditController {
 
     /** {@code nextCursor} is null on the last page. */
-    record Page(List<Entry> items, @Nullable UUID nextCursor) {}
+    record AuditPage(List<Entry> items, @Nullable UUID nextCursor) {}
 
     private final AuditLog log;
 
@@ -35,7 +35,7 @@ class AuditController {
      * @param actor the ID of a key
      */
     @GetMapping("/v1/audit")
-    Page entries(
+    AuditPage entries(
             @AuthenticationPrincipal Caller caller,
             @RequestParam @Nullable @Pattern(regexp = "\\P{Cntrl}*") String resource,
             @RequestParam @Nullable @Pattern(regexp = "\\P{Cntrl}*") String subject,
@@ -46,6 +46,6 @@ class AuditController {
         List<Entry> found =
                 log.before(caller.tenant(), new Filter(resource, subject, actor, action), cursor, limit + 1);
         List<Entry> page = found.subList(0, Math.min(limit, found.size()));
-        return new Page(page, found.size() > limit ? page.getLast().id() : null);
+        return new AuditPage(page, found.size() > limit ? page.getLast().id() : null);
     }
 }

@@ -1,0 +1,68 @@
+.answer {
+  padding-top: 1.625rem;
+}
+.answer h1 {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  font-size: 3.25rem;
+  line-height: 3.5rem;
+  letter-spacing: -0.03em;
+}
+.answer.allow h1 {
+  color: var(--allow);
+}
+.answer.deny h1 {
+  color: var(--deny);
+}
+/* Holds the place of the sign while nothing is known. */
+.answer-waiting {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border: 2px dashed var(--slate);
+  border-radius: 50%;
+}
+.answer-retry {
+  margin-top: 1.25rem;
+}
+
+.way {
+  margin-top: 1.75rem;
+  padding-bottom: 2.5rem;
+}
+.way-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+.way-part {
+  margin-top: 1.5rem;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 1.5rem 3.5rem;
+  padding: 1.125rem 0 0.5rem;
+}
+.details-token {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 56.24rem) {
+  .answer h1 {
+    gap: 0.875rem;
+    font-size: 2.625rem;
+    line-height: 3rem;
+  }
+  .way {
+    padding-bottom: 1.5rem;
+  }
+  .way .path {
+    margin-top: 1.125rem;
+  }
+  .details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

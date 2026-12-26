@@ -1,0 +1,82 @@
+.rows {
+  table-layout: fixed;
+}
+.rows :is(th, td) {
+  padding: 0.75rem 1rem 0.75rem 0;
+  border-top: 1px solid var(--lichen);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.rows :is(th, td):last-child {
+  padding-right: 0;
+}
+.rows thead th {
+  padding: 0 1rem 0.5rem 0;
+  border-top: 0;
+  color: var(--slate);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+/* As high as a row with a button, so the grey rows are as high as the real ones. */
+.rows tbody :is(th, td) {
+  height: 3.5625rem;
+}
+.rows .end {
+  text-align: right;
+}
+.rows .link {
+  min-height: 2rem;
+}
+
+/* The line below a table: how much is shown, and the way to more. */
+.rows-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  min-height: 3rem;
+  border-top: 1px solid var(--lichen);
+}
+
+/* On a phone a row is a small card, and each cell says what it is. */
+@media (max-width: 56.24rem) {
+  .rows.stacked,
+  .rows.stacked :is(tbody, tr, th, td) {
+    display: block;
+  }
+  .rows.stacked thead {
+    display: none;
+  }
+  .rows.stacked tr {
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--lichen);
+  }
+  .rows.stacked tr:first-child {
+    border-top: 0;
+  }
+  .rows.stacked :is(th, td) {
+    height: auto;
+    padding: 0.125rem 0;
+    border: 0;
+  }
+  .rows.stacked td[data-name]::before {
+    content: attr(data-name) ' ';
+    color: var(--slate);
+    font-size: 0.875rem;
+  }
+  .rows.stacked .end {
+    text-align: left;
+  }
+  .rows .link {
+    min-height: 2.75rem;
+  }
+}
+
+.skeleton {
+  display: block;
+  height: 0.75rem;
+  border-radius: 3px;
+  background: var(--frost);
+  box-shadow: inset 0 0 0 1px var(--added);
+}

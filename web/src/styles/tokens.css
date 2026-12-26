@@ -1,0 +1,27 @@
+:root {
+  --frost: #f3f5f4;
+  --paper: #ffffff;
+  --yew: #121f17;
+  --slate: #535f58;
+  --lichen: #c9d1cb;
+  --rule-dark: #33433a;
+
+  --forest: #143d27;
+  --forest-dark: #0d2c1b;
+  --fern: #465a3a;
+  /* The lane: always a path or a selection, never "allowed". */
+  --mint: #b4e4d0;
+
+  /* Only for answers, and always together with a word and a shape. */
+  --allow: #177350;
+  --allow-wash: #e3efe8;
+  --deny: #a12f2b;
+  --deny-wash: #f6e7e4;
+
+  --added: #dce4df;
+
+  --font: 'Overpass', 'Overpass Fallback', 'Segoe UI', Arial, sans-serif;
+  --mono: 'Overpass Mono', 'Overpass Mono Fallback', ui-monospace, Menlo, 'Liberation Mono', monospace;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}

@@ -1,0 +1,1732 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "Wayleave API",
+    "description" : "Who may do what to which object, and why. Objects, subjects and relationships are text: document:roadmap, group:staff#member, document:roadmap#viewer@user:anna.",
+    "version" : "v1"
+  },
+  "servers" : [
+    {
+      "url" : "/"
+    }
+  ],
+  "security" : [
+    {
+      "key" : [ ]
+    }
+  ],
+  "paths" : {
+    "/v1/schema" : {
+      "get" : {
+        "tags" : [
+          "schema-controller"
+        ],
+        "operationId" : "current",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SchemaView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [
+          "schema-controller"
+        ],
+        "operationId" : "replace",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WriteSchema"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SchemaView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/schema/preview" : {
+      "post" : {
+        "tags" : [
+          "preview-controller"
+        ],
+        "operationId" : "preview",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PreviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/relationships/write" : {
+      "post" : {
+        "tags" : [
+          "relationship-controller"
+        ],
+        "operationId" : "write",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WriteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Written"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/list-subjects" : {
+      "post" : {
+        "tags" : [
+          "check-controller"
+        ],
+        "operationId" : "subjects",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SubjectsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ObjectPage"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/list-resources" : {
+      "post" : {
+        "tags" : [
+          "check-controller"
+        ],
+        "operationId" : "resources",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResourcesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ObjectPage"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/keys" : {
+      "get" : {
+        "tags" : [
+          "key-controller"
+        ],
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Keys"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [
+          "key-controller"
+        ],
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateKey"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreatedKey"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/expand" : {
+      "post" : {
+        "tags" : [
+          "check-controller"
+        ],
+        "operationId" : "expand",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExpandRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExpandResponse"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/check" : {
+      "post" : {
+        "tags" : [
+          "check-controller"
+        ],
+        "operationId" : "check",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CheckRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CheckResponse"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/watch" : {
+      "get" : {
+        "tags" : [
+          "watch-controller"
+        ],
+        "operationId" : "watch",
+        "parameters" : [
+          {
+            "name" : "after",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name" : "Last-Event-ID",
+            "in" : "header",
+            "required" : false,
+            "schema" : {
+              "type" : [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/schema/versions" : {
+      "get" : {
+        "tags" : [
+          "schema-controller"
+        ],
+        "operationId" : "versions",
+        "parameters" : [
+          {
+            "name" : "cursor",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : [
+                "integer",
+                "null"
+              ],
+              "format" : "int32",
+              "minimum" : 1
+            }
+          },
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 20,
+              "maximum" : 50,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Versions"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/relationships" : {
+      "get" : {
+        "tags" : [
+          "relationship-controller"
+        ],
+        "operationId" : "list_1",
+        "parameters" : [
+          {
+            "name" : "objectType",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string",
+              "default" : "",
+              "pattern" : "\\P{Cntrl}*"
+            }
+          },
+          {
+            "name" : "objectId",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string",
+              "default" : "",
+              "pattern" : "\\P{Cntrl}*"
+            }
+          },
+          {
+            "name" : "relation",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string",
+              "default" : "",
+              "pattern" : "\\P{Cntrl}*"
+            }
+          },
+          {
+            "name" : "subjectType",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string",
+              "default" : "",
+              "pattern" : "\\P{Cntrl}*"
+            }
+          },
+          {
+            "name" : "subjectId",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string",
+              "default" : "",
+              "pattern" : "\\P{Cntrl}*"
+            }
+          },
+          {
+            "name" : "cursor",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string",
+              "default" : "0-0",
+              "pattern" : "([0-9]{1,18})-([0-9]{1,9})"
+            }
+          },
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 50,
+              "maximum" : 200,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RelationshipPage"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me" : {
+      "get" : {
+        "tags" : [
+          "me-controller"
+        ],
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/audit" : {
+      "get" : {
+        "tags" : [
+          "audit-controller"
+        ],
+        "operationId" : "entries",
+        "parameters" : [
+          {
+            "name" : "resource",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : [
+                "string",
+                "null"
+              ],
+              "pattern" : "\\P{Cntrl}*"
+            }
+          },
+          {
+            "name" : "subject",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : [
+                "string",
+                "null"
+              ],
+              "pattern" : "\\P{Cntrl}*"
+            }
+          },
+          {
+            "name" : "actor",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : [
+                "string",
+                "null"
+              ],
+              "pattern" : "\\P{Cntrl}*"
+            }
+          },
+          {
+            "name" : "action",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : [
+                "string",
+                "null"
+              ],
+              "enum" : [
+                "RELATIONSHIP_CREATED",
+                "RELATIONSHIP_DELETED",
+                "RELATIONSHIP_EXPIRED",
+                "SCHEMA_ACTIVATED",
+                "KEY_CREATED",
+                "KEY_REVOKED"
+              ]
+            }
+          },
+          {
+            "name" : "cursor",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : [
+                "string",
+                "null"
+              ],
+              "format" : "uuid"
+            }
+          },
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 50,
+              "maximum" : 200,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/keys/{id}" : {
+      "delete" : {
+        "tags" : [
+          "key-controller"
+        ],
+        "operationId" : "revoke",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "WriteSchema" : {
+        "type" : "object",
+        "properties" : {
+          "source" : {
+            "type" : "string"
+          },
+          "expectedVersion" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          }
+        },
+        "required" : [
+          "source"
+        ]
+      },
+      "SchemaView" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "createdAt",
+          "revision",
+          "source",
+          "token",
+          "version"
+        ]
+      },
+      "PreviewRequest" : {
+        "type" : "object",
+        "properties" : {
+          "source" : {
+            "type" : "string"
+          },
+          "checks" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Sample"
+            },
+            "maxItems" : 50,
+            "minItems" : 0
+          }
+        },
+        "required" : [
+          "source"
+        ]
+      },
+      "Sample" : {
+        "type" : "object",
+        "properties" : {
+          "resource" : {
+            "type" : "string",
+            "example" : "document:roadmap"
+          },
+          "permission" : {
+            "type" : "string",
+            "pattern" : "[a-z][a-z0-9_]{0,63}"
+          },
+          "subject" : {
+            "type" : "string",
+            "example" : "user:anna"
+          }
+        },
+        "required" : [
+          "permission",
+          "resource",
+          "subject"
+        ]
+      },
+      "Compared" : {
+        "type" : "object",
+        "properties" : {
+          "resource" : {
+            "type" : "string",
+            "example" : "document:roadmap"
+          },
+          "permission" : {
+            "type" : "string"
+          },
+          "subject" : {
+            "type" : "string",
+            "example" : "user:anna"
+          },
+          "changed" : {
+            "type" : "boolean"
+          },
+          "before" : {
+            "$ref" : "#/components/schemas/Outcome"
+          },
+          "after" : {
+            "$ref" : "#/components/schemas/Outcome"
+          }
+        },
+        "required" : [
+          "after",
+          "before",
+          "changed",
+          "permission",
+          "resource",
+          "subject"
+        ]
+      },
+      "Explanation" : {
+        "type" : "object",
+        "properties" : {
+          "question" : {
+            "type" : "string"
+          },
+          "rule" : {
+            "type" : "string"
+          },
+          "allowed" : {
+            "type" : "boolean"
+          },
+          "path" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "example" : "document:roadmap#viewer@user:anna"
+            }
+          },
+          "because" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Explanation"
+            }
+          },
+          "complete" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "allowed",
+          "because",
+          "complete",
+          "path",
+          "question",
+          "rule"
+        ]
+      },
+      "Outcome" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string",
+            "enum" : [
+              "ALLOWED",
+              "DENIED",
+              "ERROR"
+            ]
+          },
+          "problem" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "explanation" : {
+            "anyOf" : [
+              {
+                "$ref" : "#/components/schemas/Explanation"
+              },
+              {
+                "type" : "null"
+              }
+            ]
+          }
+        },
+        "required" : [
+          "answer",
+          "explanation",
+          "problem"
+        ]
+      },
+      "Preview" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "token" : {
+            "type" : "string"
+          },
+          "misfits" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "checks" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Compared"
+            }
+          },
+          "changed" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [
+          "changed",
+          "checks",
+          "misfits",
+          "token",
+          "version"
+        ]
+      },
+      "Change" : {
+        "type" : "object",
+        "properties" : {
+          "operation" : {
+            "type" : "string",
+            "enum" : [
+              "CREATE",
+              "TOUCH",
+              "DELETE"
+            ]
+          },
+          "relationship" : {
+            "type" : "string",
+            "example" : "document:roadmap#viewer@user:anna"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "operation",
+          "relationship"
+        ]
+      },
+      "Precondition" : {
+        "type" : "object",
+        "properties" : {
+          "exists" : {
+            "type" : "boolean"
+          },
+          "relationship" : {
+            "type" : "string",
+            "example" : "document:roadmap#viewer@user:anna"
+          }
+        },
+        "required" : [
+          "exists",
+          "relationship"
+        ]
+      },
+      "WriteRequest" : {
+        "type" : "object",
+        "properties" : {
+          "preconditions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Precondition"
+            },
+            "maxItems" : 1000,
+            "minItems" : 0
+          },
+          "changes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Change"
+            },
+            "maxItems" : 1000,
+            "minItems" : 0
+          }
+        },
+        "required" : [
+          "changes"
+        ]
+      },
+      "Written" : {
+        "type" : "object",
+        "properties" : {
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "revision",
+          "token"
+        ]
+      },
+      "Consistency" : {
+        "type" : "object",
+        "properties" : {
+          "mode" : {
+            "type" : "string",
+            "enum" : [
+              "FULL",
+              "AT_LEAST",
+              "MINIMIZE_LATENCY"
+            ]
+          },
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "mode"
+        ]
+      },
+      "SubjectsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "resource" : {
+            "type" : "string",
+            "example" : "document:roadmap"
+          },
+          "permission" : {
+            "type" : "string",
+            "pattern" : "[a-z][a-z0-9_]{0,63}"
+          },
+          "type" : {
+            "type" : "string",
+            "pattern" : "[a-z][a-z0-9_]{0,63}"
+          },
+          "consistency" : {
+            "$ref" : "#/components/schemas/Consistency"
+          },
+          "cursor" : {
+            "type" : "string"
+          },
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 200,
+            "minimum" : 1
+          }
+        },
+        "required" : [
+          "permission",
+          "resource",
+          "type"
+        ]
+      },
+      "ObjectPage" : {
+        "type" : "object",
+        "properties" : {
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "token" : {
+            "type" : "string"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "example" : "document:roadmap"
+            }
+          },
+          "nextCursor" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required" : [
+          "items",
+          "nextCursor",
+          "revision",
+          "token"
+        ]
+      },
+      "ResourcesRequest" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "pattern" : "[a-z][a-z0-9_]{0,63}"
+          },
+          "permission" : {
+            "type" : "string",
+            "pattern" : "[a-z][a-z0-9_]{0,63}"
+          },
+          "subject" : {
+            "type" : "string",
+            "example" : "user:anna"
+          },
+          "consistency" : {
+            "$ref" : "#/components/schemas/Consistency"
+          },
+          "cursor" : {
+            "type" : "string"
+          },
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 200,
+            "minimum" : 1
+          }
+        },
+        "required" : [
+          "permission",
+          "subject",
+          "type"
+        ]
+      },
+      "CreateKey" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "pattern" : "\\P{Cntrl}*"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [
+              "READER",
+              "WRITER",
+              "ADMIN"
+            ]
+          }
+        },
+        "required" : [
+          "name",
+          "role"
+        ]
+      },
+      "CreatedKey" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [
+              "READER",
+              "WRITER",
+              "ADMIN"
+            ]
+          },
+          "secret" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "name",
+          "role",
+          "secret"
+        ]
+      },
+      "ExpandRequest" : {
+        "type" : "object",
+        "properties" : {
+          "resource" : {
+            "type" : "string",
+            "example" : "document:roadmap"
+          },
+          "permission" : {
+            "type" : "string",
+            "pattern" : "[a-z][a-z0-9_]{0,63}"
+          },
+          "consistency" : {
+            "$ref" : "#/components/schemas/Consistency"
+          }
+        },
+        "required" : [
+          "permission",
+          "resource"
+        ]
+      },
+      "ExpandResponse" : {
+        "type" : "object",
+        "properties" : {
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "token" : {
+            "type" : "string"
+          },
+          "tree" : {
+            "$ref" : "#/components/schemas/SubjectTree"
+          }
+        },
+        "required" : [
+          "revision",
+          "token",
+          "tree"
+        ]
+      },
+      "SubjectTree" : {
+        "type" : "object",
+        "properties" : {
+          "of" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [
+              "UNION",
+              "INTERSECTION",
+              "EXCLUSION",
+              "REPEATED"
+            ]
+          },
+          "subjects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "example" : "document:roadmap"
+            }
+          },
+          "parts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SubjectTree"
+            }
+          }
+        },
+        "required" : [
+          "kind",
+          "of",
+          "parts",
+          "subjects"
+        ]
+      },
+      "CheckRequest" : {
+        "type" : "object",
+        "properties" : {
+          "resource" : {
+            "type" : "string",
+            "example" : "document:roadmap"
+          },
+          "permission" : {
+            "type" : "string",
+            "pattern" : "[a-z][a-z0-9_]{0,63}"
+          },
+          "subject" : {
+            "type" : "string",
+            "example" : "user:anna"
+          },
+          "consistency" : {
+            "$ref" : "#/components/schemas/Consistency"
+          }
+        },
+        "required" : [
+          "permission",
+          "resource",
+          "subject"
+        ]
+      },
+      "CheckResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allowed" : {
+            "type" : "boolean"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "token" : {
+            "type" : "string"
+          },
+          "explanation" : {
+            "$ref" : "#/components/schemas/Explanation"
+          }
+        },
+        "required" : [
+          "allowed",
+          "explanation",
+          "revision",
+          "token"
+        ]
+      },
+      "SseEmitter" : {
+        "type" : "object",
+        "properties" : {
+          "timeout" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "VersionView" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdBy" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "createdAt",
+          "createdBy",
+          "revision",
+          "source",
+          "version"
+        ]
+      },
+      "Versions" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VersionView"
+            }
+          },
+          "nextCursor" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int32"
+          }
+        },
+        "required" : [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "Item" : {
+        "type" : "object",
+        "properties" : {
+          "relationship" : {
+            "type" : "string",
+            "example" : "document:roadmap#viewer@user:anna"
+          },
+          "expiresAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "expiresAt",
+          "relationship"
+        ]
+      },
+      "RelationshipPage" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Item"
+            }
+          },
+          "nextCursor" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required" : [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "Me" : {
+        "type" : "object",
+        "properties" : {
+          "tenant" : {
+            "type" : "string"
+          },
+          "keyId" : {
+            "type" : "string"
+          },
+          "keyName" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [
+              "READER",
+              "WRITER",
+              "ADMIN"
+            ]
+          }
+        },
+        "required" : [
+          "keyId",
+          "keyName",
+          "role",
+          "tenant"
+        ]
+      },
+      "KeyView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [
+              "READER",
+              "WRITER",
+              "ADMIN"
+            ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "createdAt",
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "Keys" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/KeyView"
+            }
+          }
+        },
+        "required" : [
+          "items"
+        ]
+      },
+      "AuditPage" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Entry"
+            }
+          },
+          "nextCursor" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "uuid"
+          }
+        },
+        "required" : [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "Entry" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "actor" : {
+            "type" : "string"
+          },
+          "actorName" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "action" : {
+            "type" : "string",
+            "enum" : [
+              "RELATIONSHIP_CREATED",
+              "RELATIONSHIP_DELETED",
+              "RELATIONSHIP_EXPIRED",
+              "SCHEMA_ACTIVATED",
+              "KEY_CREATED",
+              "KEY_REVOKED"
+            ]
+          },
+          "revision" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64"
+          },
+          "relationship" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          },
+          "detail" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required" : [
+          "action",
+          "actor",
+          "actorName",
+          "at",
+          "detail",
+          "expiresAt",
+          "id",
+          "relationship",
+          "revision"
+        ]
+      },
+      "Problem" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : "string",
+            "description" : "For people"
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "Stable, for programs"
+          },
+          "problems" : {
+            "type" : "array",
+            "description" : "What is wrong with a schema, if the code is invalid_schema",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "line" : {
+                  "type" : "integer",
+                  "format" : "int32"
+                },
+                "column" : {
+                  "type" : "integer",
+                  "format" : "int32"
+                },
+                "message" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [
+                "column",
+                "line",
+                "message"
+              ]
+            }
+          },
+          "violations" : {
+            "type" : "array",
+            "description" : "What is wrong with which field, if the request is invalid",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "field" : {
+                  "type" : "string"
+                },
+                "message" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [
+                "field",
+                "message"
+              ]
+            }
+          }
+        },
+        "required" : [
+          "code",
+          "detail",
+          "status",
+          "title"
+        ]
+      }
+    },
+    "securitySchemes" : {
+      "key" : {
+        "type" : "http",
+        "scheme" : "bearer"
+      }
+    }
+  }
+}
