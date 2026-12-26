@@ -15,6 +15,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -36,6 +37,8 @@ class ListController {
     private static final int MAX_LIMIT = 200;
     /** Candidates that one page may check. A page can be shorter than its limit because of this. */
     private static final int MAX_CHECKS = 1_000;
+    /** No further candidate is checked after this time. */
+    private static final long MAX_TIME = Duration.ofSeconds(2).toNanos();
 
     /** The next page takes the state from {@code cursor}, so it cannot have a {@code consistency} of its own. */
     record ResourcesRequest(
@@ -66,24 +69,38 @@ class ListController {
     private final Revisions revisions;
     private final Schemas schemas;
     private final Evaluation evaluation;
+    private final ListCursor.Codec cursors;
 
-    ListController(Snapshots snapshots, Revisions revisions, Schemas schemas, Evaluation evaluation) {
+    ListController(
+            Snapshots snapshots,
+            Revisions revisions,
+            Schemas schemas,
+            Evaluation evaluation,
+            ListCursor.Codec cursors) {
         this.snapshots = snapshots;
         this.revisions = revisions;
         this.schemas = schemas;
         this.evaluation = evaluation;
+        this.cursors = cursors;
     }
 
     /** The objects of a type that the subject has the permission on. */
     @PostMapping("/v1/list-resources")
     Page resources(@AuthenticationPrincipal Caller caller, @Valid @RequestBody ResourcesRequest request) {
-        ListCursor start = start(caller, request.consistency(), request.cursor());
+        String question = String.join(
+                "\n",
+                "resources",
+                request.type(),
+                request.permission(),
+                request.subject().toString());
+        ListCursor start = start(caller, question, request.consistency(), request.cursor());
         Schema schema = schemas.atCommitted(caller.tenant(), start.state().revision());
         Place wanted = new Place(request.type(), request.permission());
         refuse("not_in_schema", schema.problemWith(wanted).or(() -> schema.problemWith(request.subject())));
         refuse("single_subject_needed", schema.cannotAnswer(wanted, request.subject()));
         return page(
                 caller,
+                question,
                 start,
                 request.type(),
                 request.limit(),
@@ -102,13 +119,20 @@ class ListController {
     /** The objects of a type, for example users, that have the permission on the resource. */
     @PostMapping("/v1/list-subjects")
     Page subjects(@AuthenticationPrincipal Caller caller, @Valid @RequestBody SubjectsRequest request) {
-        ListCursor start = start(caller, request.consistency(), request.cursor());
+        String question = String.join(
+                "\n",
+                "subjects",
+                request.type(),
+                request.permission(),
+                request.resource().toString());
+        ListCursor start = start(caller, question, request.consistency(), request.cursor());
         Schema schema = schemas.atCommitted(caller.tenant(), start.state().revision());
         SubjectSet resource = new SubjectSet(request.resource(), request.permission());
         Place place = new Place(request.resource().type(), request.permission());
         refuse("not_in_schema", schema.problemWith(place).or(() -> schema.problemWithType(request.type())));
         return page(
                 caller,
+                question,
                 start,
                 request.type(),
                 request.limit(),
@@ -124,7 +148,8 @@ class ListController {
                                 .allowed());
     }
 
-    private ListCursor start(Caller caller, @Nullable Consistency consistency, @Nullable String cursor) {
+    private ListCursor start(
+            Caller caller, String question, @Nullable Consistency consistency, @Nullable String cursor) {
         if (cursor == null) {
             return new ListCursor(
                     snapshots.choose(caller, consistency == null ? Consistency.DEFAULT : consistency), "");
@@ -133,10 +158,7 @@ class ListController {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST, "bad_request", "The cursor decides the state. Leave out the consistency.");
         }
-        ListCursor start = ListCursor.parse(caller.tenant(), cursor);
-        if (start.state().revision() > caller.latest().state().revision()) {
-            throw ListCursor.invalid();
-        }
+        ListCursor start = cursors.read(caller.tenant(), question, cursor);
         if (!revisions.isReadable(caller.tenant(), start.state().revision())) {
             throw new ApiException(
                     HttpStatus.GONE, "cursor_expired", "The list is too old to go on. Start again without a cursor.");
@@ -144,8 +166,9 @@ class ListController {
         return start;
     }
 
-    private static Page page(
+    private Page page(
             Caller caller,
+            String question,
             ListCursor start,
             String type,
             @Nullable Integer wanted,
@@ -155,7 +178,14 @@ class ListController {
         List<ObjectRef> items = new ArrayList<>();
         Iterator<String> rest = candidates.tailSet(start.after(), false).iterator();
         String last = start.after();
-        for (int checks = 0; rest.hasNext() && items.size() < limit && checks < MAX_CHECKS; checks++) {
+        long begin = System.nanoTime();
+        // Every page gets further by at least one candidate.
+        for (int checks = 0;
+                rest.hasNext()
+                        && items.size() < limit
+                        && checks < MAX_CHECKS
+                        && (checks == 0 || System.nanoTime() - begin < MAX_TIME);
+                checks++) {
             last = rest.next();
             if (allowed.test(last)) {
                 items.add(new ObjectRef(type, last));
@@ -163,9 +193,9 @@ class ListController {
         }
         return new Page(
                 start.state().revision(),
-                ConsistencyToken.of(caller.tenant(), start.state().revision()),
+                ConsistencyToken.of(caller.tenant(), start.state()),
                 items,
-                rest.hasNext() ? new ListCursor(start.state(), last).text(caller.tenant()) : null);
+                rest.hasNext() ? cursors.write(caller.tenant(), question, new ListCursor(start.state(), last)) : null);
     }
 
     private static void refuse(String code, Optional<String> problem) {

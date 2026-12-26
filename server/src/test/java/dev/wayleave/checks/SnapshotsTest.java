@@ -13,6 +13,7 @@ import dev.wayleave.tenants.Role;
 import dev.wayleave.tenants.State;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,7 +70,19 @@ class SnapshotsTest {
         assertThatThrownBy(() -> snapshots.choose(caller, atLeast(current + 1))).hasMessageContaining("does not exist");
     }
 
+    /** The end of access is later than the state that the others share, though no write lies between them. */
+    @Test
+    void aTokenAlsoNamesWhatHadExpired() {
+        Instant end = Instant.now().minusSeconds(1).truncatedTo(ChronoUnit.MICROS);
+        assertThat(snapshots.choose(caller(current, Duration.ZERO), FAST)).isEqualTo(State.written(current));
+        State after = new State(current, end);
+        Caller later = new Caller(tenant, "key", Role.READER, new Latest(after, System.nanoTime()));
+        assertThat(snapshots.choose(later, FAST)).isEqualTo(State.written(current));
+        Consistency token = new Consistency(Mode.AT_LEAST, ConsistencyToken.of(tenant, after));
+        assertThat(snapshots.choose(later, token)).isEqualTo(after);
+    }
+
     private Consistency atLeast(long revision) {
-        return new Consistency(Mode.AT_LEAST, ConsistencyToken.of(tenant, revision));
+        return new Consistency(Mode.AT_LEAST, ConsistencyToken.of(tenant, State.written(revision)));
     }
 }

@@ -40,14 +40,14 @@ class Snapshots {
                 : caller.latest();
         return switch (consistency.mode()) {
             case FULL -> latest.state();
-            case MINIMIZE_LATENCY -> shared(caller.tenant(), latest, 0);
+            case MINIMIZE_LATENCY -> shared(caller.tenant(), latest, State.written(0));
             case AT_LEAST -> {
-                long wanted = ConsistencyToken.revision(caller.tenant(), Objects.requireNonNull(consistency.token()));
-                if (wanted > latest.state().revision()) {
-                    // The write may have ended after this request had begun.
+                State wanted = ConsistencyToken.state(caller.tenant(), Objects.requireNonNull(consistency.token()));
+                if (wanted.compareTo(latest.state()) > 0) {
+                    // The write or the relationship may have ended after this request had begun.
                     latest = revisions.latest(caller.tenant());
                 }
-                if (wanted > latest.state().revision()) {
+                if (wanted.compareTo(latest.state()) > 0) {
                     // Only possible if the database lost writes. The state that the client asks for does not exist.
                     throw ConsistencyToken.invalid("The consistency token names a state that does not exist.");
                 }
@@ -56,11 +56,11 @@ class Snapshots {
         };
     }
 
-    /** The shared state if it is young enough and has the revision. If not, the latest state is shared from now on. */
-    private State shared(long tenant, Latest latest, long atLeast) {
+    /** The shared state if it is young enough and not before {@code atLeast}. If not, the latest state is shared from now on. */
+    private State shared(long tenant, Latest latest, State atLeast) {
         Latest known = shared.getIfPresent(tenant);
         if (known != null
-                && known.state().revision() >= atLeast
+                && known.state().compareTo(atLeast) >= 0
                 && System.nanoTime() - known.readAt() <= maxStaleness) {
             return known.state();
         }

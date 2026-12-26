@@ -15,34 +15,37 @@ import org.springframework.http.HttpStatus;
 public final class ConsistencyToken {
 
     private static final String PREFIX = "wt_";
+    private static final int LENGTH = 3 * Long.BYTES;
 
     private ConsistencyToken() {}
 
-    public static String of(long tenant, long revision) {
+    public static String of(long tenant, State state) {
         return PREFIX
                 + Base64.getUrlEncoder()
                         .withoutPadding()
-                        .encodeToString(ByteBuffer.allocate(2 * Long.BYTES)
-                                .putLong(revision)
+                        .encodeToString(ByteBuffer.allocate(LENGTH)
+                                .putLong(state.revision())
+                                .putLong(state.expiredMicros())
                                 .putLong(mark(tenant))
                                 .array());
     }
 
-    /** The revision that the token names. */
-    public static long revision(long tenant, String token) {
+    /** The state that the token names. */
+    public static State state(long tenant, String token) {
         ByteBuffer bytes = bytes(token);
         long revision = bytes.getLong();
-        if (revision < 0 || bytes.getLong() != mark(tenant)) {
+        long expiredMicros = bytes.getLong();
+        if (revision < 0 || expiredMicros < 0 || bytes.getLong() != mark(tenant)) {
             throw invalid("This is not a consistency token of the tenant.");
         }
-        return revision;
+        return State.of(revision, expiredMicros);
     }
 
     private static ByteBuffer bytes(String token) {
         if (token.startsWith(PREFIX)) {
             try {
                 byte[] bytes = Base64.getUrlDecoder().decode(token.substring(PREFIX.length()));
-                if (bytes.length == 2 * Long.BYTES) {
+                if (bytes.length == LENGTH) {
                     return ByteBuffer.wrap(bytes);
                 }
             } catch (IllegalArgumentException e) {

@@ -1,45 +1,83 @@
 package dev.wayleave.checks;
 
-import dev.wayleave.tenants.ConsistencyToken;
+import dev.wayleave.tenants.CursorKeys;
 import dev.wayleave.tenants.State;
 import dev.wayleave.web.ApiException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.security.MessageDigest;
 import java.util.Base64;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
 
-/** Where the next page begins. It names the state of the first page, so all pages together are one consistent list. */
+/**
+ * Where the next page begins. It names the state of the first page, so all pages together are one consistent list. It is
+ * signed together with the question: with another question it would leave out the beginning of the list without a sign.
+ */
 record ListCursor(State state, String after) {
 
-    private static final Pattern FORMAT = Pattern.compile("(wt_[\\w-]+)\\.([0-9]{1,17})\\.([\\w-]*)");
+    private static final String PREFIX = "wc_";
+    private static final int SIGNATURE = 32;
 
-    String text(long tenant) {
-        return ConsistencyToken.of(tenant, state.revision())
-                + "." + ChronoUnit.MICROS.between(Instant.EPOCH, state.expired())
-                + "."
-                + Base64.getUrlEncoder().withoutPadding().encodeToString(after.getBytes(StandardCharsets.UTF_8));
+    @Component
+    static class Codec {
+
+        private final CursorKeys keys;
+
+        Codec(CursorKeys keys) {
+            this.keys = keys;
+        }
+
+        /** @param question everything that the list depends on */
+        String write(long tenant, String question, ListCursor cursor) {
+            byte[] after = cursor.after().getBytes(StandardCharsets.UTF_8);
+            return PREFIX
+                    + Base64.getUrlEncoder()
+                            .withoutPadding()
+                            .encodeToString(ByteBuffer.allocate(SIGNATURE + 2 * Long.BYTES + after.length)
+                                    .put(signature(tenant, question, cursor))
+                                    .putLong(cursor.state().revision())
+                                    .putLong(cursor.state().expiredMicros())
+                                    .put(after)
+                                    .array());
+        }
+
+        ListCursor read(long tenant, String question, String text) {
+            byte[] bytes;
+            try {
+                bytes = Base64.getUrlDecoder().decode(text.startsWith(PREFIX) ? text.substring(PREFIX.length()) : "");
+            } catch (IllegalArgumentException e) {
+                throw invalid();
+            }
+            if (bytes.length < SIGNATURE + 2 * Long.BYTES) {
+                throw invalid();
+            }
+            ByteBuffer parts = ByteBuffer.wrap(bytes);
+            byte[] signature = new byte[SIGNATURE];
+            parts.get(signature);
+            State state = State.of(parts.getLong(), parts.getLong());
+            ListCursor cursor =
+                    new ListCursor(state, StandardCharsets.UTF_8.decode(parts).toString());
+            if (!MessageDigest.isEqual(signature, signature(tenant, question, cursor))) {
+                throw invalid();
+            }
+            return cursor;
+        }
+
+        private byte[] signature(long tenant, String question, ListCursor cursor) {
+            return keys.sign(
+                    tenant,
+                    String.join(
+                            "\n",
+                            question,
+                            Long.toString(cursor.state().revision()),
+                            Long.toString(cursor.state().expiredMicros()),
+                            cursor.after()));
+        }
     }
 
-    static ListCursor parse(long tenant, String text) {
-        Matcher parts = FORMAT.matcher(text);
-        if (!parts.matches()) {
-            throw invalid();
-        }
-        try {
-            return new ListCursor(
-                    new State(
-                            ConsistencyToken.revision(tenant, parts.group(1)),
-                            Instant.EPOCH.plus(Long.parseLong(parts.group(2)), ChronoUnit.MICROS)),
-                    new String(Base64.getUrlDecoder().decode(parts.group(3)), StandardCharsets.UTF_8));
-        } catch (IllegalArgumentException e) {
-            throw invalid();
-        }
-    }
-
-    static ApiException invalid() {
-        return new ApiException(HttpStatus.BAD_REQUEST, "invalid_cursor", "This is not a cursor of the tenant.");
+    private static ApiException invalid() {
+        return new ApiException(
+                HttpStatus.BAD_REQUEST, "invalid_cursor", "This is not a cursor of the tenant for this question.");
     }
 }

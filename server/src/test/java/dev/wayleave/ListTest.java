@@ -1,11 +1,13 @@
 package dev.wayleave;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import dev.wayleave.Api.Client;
 import dev.wayleave.Api.Response;
 import dev.wayleave.relationships.HistoryCleanUp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -118,6 +120,51 @@ class ListTest {
         assertThat(items(resources(client, "view", "user:anna", Map.of()))).hasSizeLessThan(8);
     }
 
+    /** Anna is banned everywhere. The page is empty, but it is not the end. */
+    @Test
+    void aPageEndsAfterManyChecksAndSaysThatThereIsMore() {
+        Client client = files();
+        for (String relation : List.of("parent@folder:sub", "banned@user:anna")) {
+            for (int part = 0; part < 2; part++) {
+                int first = part * 600;
+                client.touch(IntStream.range(first, first + 600)
+                        .mapToObj(i -> "file:%04d#%s".formatted(i, relation))
+                        .toArray(String[]::new));
+            }
+        }
+        Map<String, Object> more = new HashMap<>();
+        List<String> all = new ArrayList<>();
+        int pages = 0;
+        do {
+            Response response = resources(client, "view", "user:anna", more);
+            all.addAll(items(response));
+            pages++;
+            more.put("cursor", response.text("nextCursor"));
+        } while (!more.get("cursor").equals(""));
+        assertThat(pages).isGreaterThan(1);
+        assertThat(all).hasSize(8);
+    }
+
+    /** What ends between two pages is still in the list, because all pages show one state. */
+    @Test
+    void anEndBetweenTwoPagesDoesNotMixStates() {
+        Client client = files();
+        Instant end = Instant.now().plusMillis(1_500);
+        client.write(Map.of(
+                        "changes",
+                        List.of(Map.of(
+                                "operation", "TOUCH",
+                                "relationship", "folder:sub#viewer@user:guest",
+                                "expiresAt", end.toString()))))
+                .expect(200);
+        Response first = resources(client, "view", "user:guest", Map.of("limit", 5));
+        assertThat(items(first)).hasSize(5);
+        await().until(() -> Instant.now().isAfter(end.plusMillis(50)));
+        assertThat(items(resources(client, "view", "user:guest", Map.of()))).isEmpty();
+        assertThat(items(resources(client, "view", "user:guest", Map.of("cursor", first.text("nextCursor")))))
+                .hasSize(4);
+    }
+
     @Test
     void aCursorIsOnlyGoodForItsTenantAndNotForever() {
         Client client = files();
@@ -125,11 +172,23 @@ class ListTest {
                 resources(client, "view", "user:anna", Map.of("limit", 1)).text("nextCursor");
         assertThat(resources(api.tenantWith(FILES), "view", "user:anna", Map.of("cursor", cursor))
                         .problem(400))
-                .isIn("invalid_token", "invalid_cursor");
-        for (String wrong :
-                List.of("", "x", "wt_a.0.", cursor + "!", cursor.replaceFirst("\\..*", ".99999999999999999.!"))) {
-            resources(client, "view", "user:anna", Map.of("cursor", wrong)).expect(400);
+                .isEqualTo("invalid_cursor");
+        int middle = cursor.length() / 2;
+        String changed =
+                cursor.substring(0, middle) + (cursor.charAt(middle) == 'A' ? 'B' : 'A') + cursor.substring(middle + 1);
+        for (String wrong : List.of("", "x", "wc_", "wc_AAAA", cursor + "!", cursor + "AAAA", changed)) {
+            assertThat(resources(client, "view", "user:anna", Map.of("cursor", wrong))
+                            .problem(400))
+                    .as(wrong)
+                    .isEqualTo("invalid_cursor");
         }
+        // For another question it would leave out the beginning.
+        assertThat(resources(client, "view", "user:ben", Map.of("cursor", cursor))
+                        .problem(400))
+                .isEqualTo("invalid_cursor");
+        assertThat(resources(client, "read", "user:anna", Map.of("cursor", cursor))
+                        .problem(400))
+                .isEqualTo("invalid_cursor");
         resources(client, "view", "user:anna", Map.of("cursor", cursor, "consistency", Map.of("mode", "FULL")))
                 .expect(400);
         resources(client, "view", "user:anna", Map.of("limit", 201)).expect(400);

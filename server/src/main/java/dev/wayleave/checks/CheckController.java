@@ -67,10 +67,7 @@ class CheckController {
                 schema.cannotAnswer(new Place(resource.object().type(), resource.relation()), request.subject()));
         Explanation explanation = evaluation.check(caller.tenant(), state, resource, request.subject());
         return new CheckResponse(
-                explanation.allowed(),
-                state.revision(),
-                ConsistencyToken.of(caller.tenant(), state.revision()),
-                explanation);
+                explanation.allowed(), state.revision(), ConsistencyToken.of(caller.tenant(), state), explanation);
     }
 
     /** Everybody who has the permission on the resource, and through what. */
@@ -83,7 +80,7 @@ class CheckController {
                 schemas.atCommitted(caller.tenant(), state.revision()).problemWith(resource));
         return new ExpandResponse(
                 state.revision(),
-                ConsistencyToken.of(caller.tenant(), state.revision()),
+                ConsistencyToken.of(caller.tenant(), state),
                 evaluation.expand(caller.tenant(), state, resource));
     }
 
