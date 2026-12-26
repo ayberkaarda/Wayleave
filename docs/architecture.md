@@ -42,11 +42,11 @@ erDiagram
         text resource "type, ID and relation"
         text subject "type, ID and optional relation"
         bigint created_revision
-        bigint deleted_revision "null while it exists"
+        bigint deleted_revision "the highest number while it exists"
     }
 ```
 
-A relationship is never updated. Deleting it sets `deleted_revision`, so the state at revision R is every row with `created_revision <= R` and no `deleted_revision` or one after R. A check picks R once and reads only that state, however many queries it needs and whatever is written meanwhile.
+A relationship is never updated. Deleting it sets `deleted_revision`, so the state at revision R is every row with `created_revision <= R < deleted_revision`. The database accepts only the revision that the current transaction is taking, so what a past revision contains cannot change, whatever the service does. A check picks R once and reads only that state, however many queries it needs and whatever is written meanwhile.
 
 ## Writes and revisions
 
@@ -56,7 +56,7 @@ A write is a batch of changes that happens as a whole or not at all, with option
 
 ## Evaluation
 
-The service walks the graph itself, one level at a time: one query finds out whether the subject is named directly by any set of the current level, another reads the sets that the level refers to. Sets that were seen before are skipped, so cycles end. See [ADR-0001](adr/0001-evaluate-in-the-service.md).
+The service walks the graph itself, one level at a time: one query finds out whether the subject is named directly by any set of the current level, another reads the sets that the level refers to. Sets that were seen before are skipped, so cycles end. A set counts once, however many relationships lead to it. See [ADR-0001](adr/0001-evaluate-in-the-service.md).
 
 Limits apply to the depth and to the number of sets of one check. A check that reaches a limit fails with an error. It is never answered with "allowed", and also not with "denied", because neither is known.
 
@@ -68,12 +68,14 @@ Every request carries an API key that belongs to exactly one tenant. The tenant 
 
 | What happens | Result |
 |---|---|
-| The database is not reachable | Checks and writes fail with 503. Nothing is allowed from memory alone |
+| The database is not reachable or too slow | Checks and writes fail with 503. Nothing is allowed from memory alone |
 | Two writers change the same relationship | One waits for the other, then sees its result |
 | The process dies during a write | Nothing of the batch is visible, and its revision is given out again |
 | A relationship refers to itself through others | The walk ends, access only if another path grants it |
 | The graph is deeper or wider than the limits | The check fails with `limit_exceeded` |
-| A relationship does not fit the schema | The whole batch is refused, with the reason |
+| A relationship does not fit the schema, even one to delete | The whole batch is refused, with the reason |
+| Two admins revoke each other's key | One of them succeeds. The last admin key stays |
+| A request body is larger than 2 MB | It is refused before it is parsed |
 
 ## Phases
 
