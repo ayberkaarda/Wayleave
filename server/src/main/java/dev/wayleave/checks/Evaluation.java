@@ -100,13 +100,14 @@ class Evaluation {
         CompletableFuture<Explanation> mine = new CompletableFuture<>();
         CompletableFuture<Explanation> other = running.putIfAbsent(question, mine);
         if (other != null) {
+            Explanation answer = join(other);
             shared.increment();
-            return join(other);
+            return answer;
         }
         try {
-            evaluated.increment();
             mine.complete(Observation.createNotStarted("wayleave.evaluation", observations)
                     .observe(() -> evaluate(question)));
+            evaluated.increment();
         } catch (Throwable e) {
             mine.completeExceptionally(e);
         } finally {
