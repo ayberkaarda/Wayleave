@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 class KeyController {
 
     record CreateKey(
-            @NotBlank @Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*")
+            @NotBlank @Size(max = 100) @Pattern(regexp = "[^\\x00-\\x1f\\x7f]*")
             String name,
 
             @NotNull Role role) {}
