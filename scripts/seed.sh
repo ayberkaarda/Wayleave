@@ -2,6 +2,8 @@
 # Fills the sample tenant through the public API, so that the console has something to show. Does nothing the second time.
 set -eu
 
+[ -n "$KEY" ] || { echo "There is no sample key, so there is no sample data."; exit 0; }
+
 call() { # method, path, body, [key]
   curl -sSf --retry 5 -X "$1" "$API$2" -H "Authorization: Bearer ${4:-$KEY}" -H 'Content-Type: application/json' \
     --data "$3" || { echo "Failed: $1 $2 $3" >&2; exit 1; }
@@ -19,7 +21,14 @@ schema() { # version. Skips what an interrupted run has done already.
   body="{\"source\":\"$(awk '{printf "%s\\n", $0}')\"}"
   [ "${done:-0}" -ge "$1" ] || call PUT /v1/schema "$body" > /dev/null
 }
-new_key() { call POST /v1/keys "{\"name\":\"$1\",\"role\":\"WRITER\"}" | field secret; }
+new_key() { # name. Replaces the key of an interrupted run, because nobody knows its secret any more.
+  keys=$(call GET /v1/keys '')
+  for id in $(echo "$keys" | tr '}' '\n' | grep "\"name\":\"$1\"" | field id); do
+    call DELETE "/v1/keys/$id" '' > /dev/null
+  done
+  created=$(call POST /v1/keys "{\"name\":\"$1\",\"role\":\"WRITER\"}")
+  echo "$created" | field secret
+}
 write() { # key, operation, relationships...
   key=$1 operation=$2 changes=
   shift 2
@@ -42,6 +51,7 @@ EOF
 
 people=$(new_key "People directory")
 docs=$(new_key "Docs app")
+[ -n "$people" ] && [ -n "$docs" ] || { echo "Failed: no keys for the sample data" >&2; exit 1; }
 write "$people" TOUCH group:eng#member@user:mira group:eng#member@user:juno group:eng#member@user:teo \
   group:design#member@user:ines group:design#member@user:kit group:staff#member@group:eng#member \
   group:staff#member@group:design#member group:staff#member@user:arlo

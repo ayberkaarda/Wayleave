@@ -48,7 +48,7 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # A second tenant with sample data for the console.
+  # A second tenant with sample data for the console. If the key is empty, it gets one that nobody knows.
   sample-tenant:
     image: wayleave-server
     command: ["create-tenant", "lantern"]
@@ -56,7 +56,7 @@ services:
       WAYLEAVE_DB_URL: jdbc:postgresql://postgres:5432/wayleave
       WAYLEAVE_DB_OWNER: wayleave_owner
       WAYLEAVE_DB_OWNER_PASSWORD: ${WAYLEAVE_DB_OWNER_PASSWORD:-owner-change-me}
-      WAYLEAVE_ADMIN_KEY: ${WAYLEAVE_SAMPLE_KEY:-sample-admin-key-change-me-0123456789}
+      WAYLEAVE_ADMIN_KEY: ${WAYLEAVE_SAMPLE_KEY-sample-admin-key-change-me-0123456789}
     depends_on:
       demo-tenant:
         condition: service_completed_successfully
@@ -92,7 +92,7 @@ services:
     entrypoint: ["sh", "/seed.sh"]
     environment:
       API: http://server:8080
-      KEY: ${WAYLEAVE_SAMPLE_KEY:-sample-admin-key-change-me-0123456789}
+      KEY: ${WAYLEAVE_SAMPLE_KEY-sample-admin-key-change-me-0123456789}
     volumes:
       - ./scripts/seed.sh:/seed.sh:ro
     depends_on:
