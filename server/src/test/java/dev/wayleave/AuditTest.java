@@ -17,6 +17,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @IntegrationTest
@@ -173,5 +175,63 @@ class AuditTest {
                         .sql("update api_key set revoked_at = now() where revoked_at is null")
                         .update())
                 .hasMessageContaining("nobody said who");
+    }
+
+    /** Whoever takes over the service can take a revision, but not end or begin anything without the right entry. */
+    @Test
+    void theLogCannotBePassedBy() {
+        Client client = api.documents();
+        client.touch("document:a#viewer@user:anna");
+        key(client, "other", "ADMIN");
+        String take = """
+                with mine as (
+                    select tenant_id, min(id) as id, max(id) as other from api_key
+                     where revoked_at is null group by tenant_id having count(*) = 2 limit 1),
+                taken as (
+                    update tenant t set revision = t.revision + 1 from mine where t.id = mine.tenant_id
+                    returning t.id as tenant, t.revision, mine.id, mine.other, set_config('wayleave.actor', mine.id, true))
+                select tenant, revision, id, other from taken
+                """;
+        String version = """
+                insert into schema_version (tenant_id, version, source, created_revision, created_by)
+                values (:tenant, :version, 'type user {}', :revision, :by)
+                """;
+        TransactionTemplate transaction = new TransactionTemplate(new JdbcTransactionManager(service));
+        JdbcClient jdbc = JdbcClient.create(service);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                    Map<String, Object> taken = jdbc.sql(take).query().singleRow();
+                    jdbc.sql("""
+                                    insert into relationship (tenant_id, created_revision, position, object_type, object_id,
+                                        relation, subject_type, subject_id, subject_relation, deleted_revision)
+                                    values (:tenant, :revision, 0, 'document', 'x', 'viewer', 'user', 'eve', '',
+                                        :revision + 1)
+                                    """)
+                            .param("tenant", taken.get("tenant"))
+                            .param("revision", taken.get("revision"))
+                            .update();
+                }))
+                .hasMessageContaining("cannot be deleted already");
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                    Map<String, Object> taken = jdbc.sql(take).query().singleRow();
+                    jdbc.sql(version)
+                            .param("tenant", taken.get("tenant"))
+                            .param("revision", taken.get("revision"))
+                            .param("version", 98)
+                            .param("by", taken.get("other"))
+                            .update();
+                }))
+                .hasMessageContaining("another key");
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                    Map<String, Object> taken = jdbc.sql(take).query().singleRow();
+                    for (int number : new int[] {98, 99}) {
+                        jdbc.sql(version)
+                                .param("tenant", taken.get("tenant"))
+                                .param("revision", taken.get("revision"))
+                                .param("version", number)
+                                .param("by", taken.get("id"))
+                                .update();
+                    }
+                }))
+                .hasMessageContaining("schema_version_once_per_revision");
     }
 }

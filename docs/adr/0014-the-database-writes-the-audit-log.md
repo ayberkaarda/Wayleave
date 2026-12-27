@@ -26,4 +26,4 @@ After an incident the question is who gave this access and when. The answer must
 - The log grows with every change and nothing deletes it. Whoever has to delete personal data has to do that as the superuser of the database.
 - The service names the key. Whoever takes over the service can name another one, but cannot change what is already there.
 - Changes from before this version are not in the log.
-- Services from before this version do not say who writes, so the database refuses their writes. Stop them before the migration. Checks go on.
+- Services from before this version do not say who writes, so the database refuses their writes. Only ends of relationships that have expired still pass, with the right entry. Stop them before the migration. Checks go on.
