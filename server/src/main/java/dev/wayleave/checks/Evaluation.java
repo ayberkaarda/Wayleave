@@ -146,10 +146,13 @@ class Evaluation {
      * can reach further than one check may, so two schemas could not be compared.
      */
     Explanation checkWith(Schema schema, long tenant, State state, SubjectSet set, Subject subject) {
-        Explanation answer =
-                new Check(schema, around(schema, tenant, state, set, subject), properties.limits()).check(set, subject);
-        requireComplete(tenant, state);
-        return answer;
+        try {
+            return new Check(schema, around(schema, tenant, state, set, subject), properties.limits())
+                    .check(set, subject);
+        } finally {
+            // Also if a limit was reached: with all relationships the answer may have been found before.
+            requireComplete(tenant, state);
+        }
     }
 
     private Relationships around(Schema schema, long tenant, State state, SubjectSet set, Subject subject) {
