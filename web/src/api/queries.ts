@@ -89,6 +89,8 @@ export function useSubjects(resource: string, permission: string, type: string) 
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
     staleTime: Infinity,
+    // Whoever comes back to the page gets a new answer, so the list below it must be new as well.
+    refetchOnMount: 'always',
     enabled: type !== '',
   });
 }
