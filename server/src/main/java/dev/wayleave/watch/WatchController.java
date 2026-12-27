@@ -53,7 +53,8 @@ class WatchController {
             }
 
             @Override
-            public void end(Runnable release) {
+            public void end(@Nullable RuntimeException failure, Runnable release) {
+                // A listener that connects again gets the reason as an ordinary answer.
                 try {
                     emitter.complete();
                 } catch (IllegalStateException e) {

@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.google.protobuf.Empty;
 import com.google.protobuf.Timestamp;
+import com.google.protobuf.UnknownFieldSet;
 import com.google.rpc.ErrorInfo;
 import dev.wayleave.Api.Client;
 import dev.wayleave.api.v1.AuthorizationGrpc;
@@ -25,6 +26,7 @@ import dev.wayleave.api.v1.WatchRequest;
 import dev.wayleave.api.v1.WatchResponse;
 import dev.wayleave.api.v1.WriteRequest;
 import io.grpc.CallOptions;
+import io.grpc.Context;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.Metadata;
@@ -35,6 +37,7 @@ import io.grpc.protobuf.ProtoUtils;
 import io.grpc.protobuf.StatusProto;
 import io.grpc.stub.ClientCalls;
 import io.grpc.stub.MetadataUtils;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -248,7 +251,7 @@ class GrpcTest {
         }
         fails(() -> stub.check(check("document:a", "", "user:anna")), Code.INVALID_ARGUMENT, "invalid_request");
         fails(() -> stub.write(WriteRequest.getDefaultInstance()), Code.INVALID_ARGUMENT, "invalid_request");
-        fails(() -> stub.write(write(Operation.OPERATION_UNSPECIFIED, one)), Code.INVALID_ARGUMENT, "bad_request");
+        fails(() -> stub.write(write(Operation.OPERATION_UNSPECIFIED, one)), Code.INVALID_ARGUMENT, "invalid_request");
         fails(
                 () -> stub.write(WriteRequest.newBuilder()
                         .addChanges(Change.newBuilder().setOperationValue(9).setRelationship(one))
@@ -289,6 +292,71 @@ class GrpcTest {
                             .build()),
                     Code.INVALID_ARGUMENT,
                     "invalid_request");
+        }
+    }
+
+    /** An end that arrives in another type would otherwise be ignored, and the access would stay. */
+    @Test
+    void unknownFieldsAreRefused() {
+        AuthorizationBlockingStub stub = with(api.documents());
+        UnknownFieldSet end = UnknownFieldSet.newBuilder()
+                .addField(
+                        3,
+                        UnknownFieldSet.Field.newBuilder()
+                                .addVarint(4_102_444_800L)
+                                .build())
+                .build();
+        Change change = Change.newBuilder()
+                .setOperation(Operation.OPERATION_TOUCH)
+                .setRelationship("document:a#viewer@user:anna")
+                .setUnknownFields(end)
+                .build();
+        fails(
+                () -> stub.write(WriteRequest.newBuilder().addChanges(change).build()),
+                Code.INVALID_ARGUMENT,
+                "bad_request");
+        assertThat(stub.check(check("document:a", "viewer", "user:anna")).getAllowed())
+                .isFalse();
+        fails(
+                () -> stub.check(check("document:a", "viewer", "user:anna").toBuilder()
+                        .setConsistency(Consistency.newBuilder().setUnknownFields(end))
+                        .build()),
+                Code.INVALID_ARGUMENT,
+                "bad_request");
+        fails(
+                () -> stub.watch(WatchRequest.newBuilder().setUnknownFields(end).build())
+                        .hasNext(),
+                Code.INVALID_ARGUMENT,
+                "bad_request");
+    }
+
+    @Test
+    void aStreamSaysWhyItEnds() {
+        Client admin = api.documents();
+        var key = admin.send(HttpMethod.POST, "/v1/keys", Map.of("name", "reader", "role", "READER"))
+                .expect(201);
+        Iterator<WatchResponse> stream = with("Bearer " + key.text("secret")).watch(WatchRequest.getDefaultInstance());
+        stream.next();
+        admin.send(HttpMethod.DELETE, "/v1/keys/" + key.text("id"), null);
+        fails(stream::hasNext, Code.UNAUTHENTICATED, "unauthenticated");
+    }
+
+    /** A tenant has 20 streams. Those that were given up must not stand in the way of new ones. */
+    @Test
+    void cancelledStreamsMakeRoomAtOnce() {
+        AuthorizationBlockingStub stub = with(api.documents());
+        for (int round = 0; round < 2; round++) {
+            Context.CancellableContext listeners = Context.current().withCancellation();
+            listeners.run(() -> {
+                for (int i = 0; i < 20; i++) {
+                    await().atMost(Duration.ofSeconds(5))
+                            .ignoreExceptions()
+                            .until(() -> listeners.call(() -> !stub.watch(WatchRequest.getDefaultInstance())
+                                    .next()
+                                    .hasWritten()));
+                }
+            });
+            listeners.cancel(null);
         }
     }
 

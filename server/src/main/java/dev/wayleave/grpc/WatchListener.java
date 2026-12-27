@@ -73,20 +73,33 @@ final class WatchListener implements WatchStreams.Listener {
     }
 
     private synchronized void send(WatchResponse message) throws IOException {
+        if (closed) {
+            throw new IOException("The call is closed");
+        }
         awaitReady();
         observer.onNext(message);
     }
 
+    @Override
+    public synchronized boolean isGone() {
+        return closed;
+    }
+
     /** If the other side does not read, the end waits behind the last event, and both still need memory. */
     @Override
-    public synchronized void end(Runnable release) {
+    public synchronized void end(@Nullable RuntimeException failure, Runnable release) {
         if (closed) {
             release.run();
             return;
         }
         whenClosed = release;
-        if (!observer.isCancelled()) {
+        if (observer.isCancelled()) {
+            return;
+        }
+        if (failure == null) {
             observer.onCompleted();
+        } else {
+            observer.onError(Statuses.of(failure));
         }
     }
 }

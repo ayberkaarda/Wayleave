@@ -46,12 +46,18 @@ public class WatchStreams {
         /** Waits until the other side can take an event, if there is a way to know. */
         default void awaitReady() throws IOException {}
 
+        /** Whether the other side has left, if there is a way to know without sending something. */
+        default boolean isGone() {
+            return false;
+        }
+
         /**
          * Ends the stream.
          *
+         * @param failure why it ends, or null if the service stops or nobody listens any more
          * @param release to be called when the stream no longer needs anything
          */
-        void end(Runnable release);
+        void end(@Nullable RuntimeException failure, Runnable release);
     }
 
     private final History history;
@@ -87,10 +93,7 @@ public class WatchStreams {
     public void start(Caller caller, @Nullable String token, Listener listener) {
         State after = token == null ? caller.latest().state() : state(caller, token);
         if (!history.isComplete(caller.tenant(), after.revision())) {
-            throw new ApiException(
-                    HttpStatus.GONE,
-                    "position_expired",
-                    "Changes after this position have been cleaned up. Read the relationships again and watch from there.");
+            throw expired();
         }
         if (open.merge(caller.tenant(), 1, Integer::sum) > properties.maxStreams()) {
             close(caller);
@@ -100,16 +103,20 @@ public class WatchStreams {
                     "A tenant has at most %d streams at a time.".formatted(properties.maxStreams()));
         }
         Thread.ofVirtual().name("watch-" + caller.tenant()).start(() -> {
+            RuntimeException failure = null;
             try {
                 follow(caller, after, listener);
             } catch (IOException | IllegalStateException e) {
                 LOG.debug("The listener is gone: {}", e.getMessage());
+            } catch (ApiException e) {
+                failure = e;
             } catch (DataAccessException | CannotCreateTransactionException e) {
+                failure = e;
                 LOG.warn("A stream ends because the database did not answer: {}", e.getMessage());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } finally {
-                listener.end(() -> close(caller));
+                listener.end(failure, () -> close(caller));
             }
         });
     }
@@ -137,7 +144,7 @@ public class WatchStreams {
         do {
             Optional<State> state = keys.stateFor(caller);
             if (state.isEmpty()) {
-                return;
+                throw revoked();
             }
             long latest = state.get().revision();
             long asked = System.nanoTime();
@@ -145,14 +152,14 @@ public class WatchStreams {
                 List<WatchEvent> events = history.after(caller.tenant(), last, latest);
                 // Asked after reading: a client that was too slow for the clean-up must not miss anything unnoticed.
                 if (events.isEmpty() || !history.isComplete(caller.tenant(), last)) {
-                    return;
+                    throw expired();
                 }
                 for (WatchEvent event : events) {
                     listener.awaitReady();
                     // A slow listener must not get anything long after its key was revoked.
                     if (System.nanoTime() - asked > properties.pollInterval().toNanos()) {
                         if (keys.stateFor(caller).isEmpty()) {
-                            return;
+                            throw revoked();
                         }
                         asked = System.nanoTime();
                     }
@@ -176,7 +183,18 @@ public class WatchStreams {
             if (stopping.await(properties.pollInterval().toMillis(), TimeUnit.MILLISECONDS)) {
                 return;
             }
-        } while (stopping.getCount() > 0);
+        } while (!listener.isGone());
+    }
+
+    private static ApiException expired() {
+        return new ApiException(
+                HttpStatus.GONE,
+                "position_expired",
+                "Changes after this position have been cleaned up. Read the relationships again and watch from there.");
+    }
+
+    private static ApiException revoked() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "unauthenticated", "The API key is not valid any more.");
     }
 
     /** Before the servers, which wait for open calls when they stop. */

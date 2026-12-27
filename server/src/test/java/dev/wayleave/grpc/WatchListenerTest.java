@@ -42,7 +42,7 @@ class WatchListenerTest {
         connection.onCancel.run();
         assertThatThrownBy(sent::join).hasRootCauseInstanceOf(IOException.class);
         AtomicInteger released = new AtomicInteger();
-        listener.end(released::incrementAndGet);
+        listener.end(null, released::incrementAndGet);
         assertThat(released).hasValue(1);
         assertThat(connection.messages).isEmpty();
         assertThat(connection.completed).isFalse();
@@ -52,7 +52,7 @@ class WatchListenerTest {
     @Test
     void aStreamCountsUntilItsCallIsClosed() {
         AtomicInteger released = new AtomicInteger();
-        listener.end(released::incrementAndGet);
+        listener.end(null, released::incrementAndGet);
         assertThat(connection.completed).isTrue();
         assertThat(released).hasValue(0);
         connection.onClose.run();
