@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AnswerLost, Refused } from '../api/client';
-import { allowed, blockedAbove, blockedHere, noMatch } from '../test/explanations';
+import { allowed, blockedAbove, blockedHere, noMatch, part } from '../test/explanations';
 import { answered, unanswered } from './outcome';
 import { inShort } from './words';
 import { read } from './explanation';
@@ -37,6 +37,40 @@ describe('the words of an answer', () => {
       mark: 'deny',
       text: 'No relationship gives user:noor edit on document:roadmap.',
     });
+  });
+
+  it('do not call a block final if another part of the rule could have helped', () => {
+    const branch = part('document:roadmap#view', false, {
+      rule: '(viewer - blocked) + owner',
+      because: [
+        part('viewer - blocked', false, {
+          because: [part('document:roadmap#blocked', true, { path: ['document:roadmap#blocked@user:teo'] })],
+        }),
+        part('document:roadmap#owner', false),
+      ],
+    });
+    expect(answered(reply(branch), ask('user:teo'), 'permission').text).toBe(
+      'user:teo is blocked on document:roadmap. Nothing else gives view on document:roadmap.',
+    );
+  });
+
+  it('admit that the reasons were too many', () => {
+    const cut = part('document:roadmap#view', true, { rule: 'a & b', complete: false });
+    expect(answered(reply(cut), ask('user:mira'), 'permission')).toMatchObject({
+      title: 'Allowed',
+      length: '',
+      text: 'user:mira can view document:roadmap. The reasons are too many to be shown.',
+    });
+  });
+
+  it('do not say that a relationship is missing if only a part is', () => {
+    const half = part('document:roadmap#view', false, {
+      rule: 'viewer & approved',
+      because: [part('document:roadmap#approved', false)],
+    });
+    const { picture } = answered(reply(half), ask('user:mira'), 'permission');
+    expect(picture?.title).toBe('What mira has is not enough');
+    expect(picture?.ways[0]?.[0]?.link).toEqual({ kind: 'gap', label: 'a part is missing' });
   });
 
   it('are short in a table', () => {

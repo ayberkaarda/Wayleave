@@ -34,24 +34,28 @@ export function answered(
   switch (reading.kind) {
     case 'allowed': {
       const steps = Math.max(...reading.ways.map((way) => way.steps.length));
+      const whole = reading.ways.every((way) => way.whole);
       return {
         ...common,
         title: 'Allowed',
         picture:
-          steps === 0 && reading.ways.every(({ whole }) => whole)
+          steps === 0 && whole
             ? null
             : {
                 title: `How ${subject.id} reaches ${resource.id}`,
                 ways: reading.ways.map((way) => drawWay(way, subject, resource)),
               },
-        length: `${count(steps, 'relationship')} deep`,
+        length: whole ? `${count(steps, 'relationship')} deep` : '',
       };
     }
     case 'excluded':
       return {
         ...common,
         title: 'Denied',
-        picture: { title: 'Where the way is blocked', ways: [drawExclusion(reading.first, subject)] },
+        picture: {
+          title: 'Where the way is blocked',
+          ways: reading.first.ways.map((way) => drawExclusion({ ...reading.first, way }, subject)),
+        },
         length: '',
       };
     case 'no-match':
@@ -59,8 +63,13 @@ export function answered(
         ...common,
         title: 'Denied',
         picture: {
-          title: `No way from ${subject.id} to ${resource.id}`,
-          ways: [drawGap(subject, resource, 'no relationship')],
+          title:
+            reading.needsAll === null
+              ? `No way from ${subject.id} to ${resource.id}`
+              : `What ${subject.id} has is not enough`,
+          ways: [
+            drawGap(subject, resource, reading.needsAll === null ? 'no relationship' : 'a part is missing'),
+          ],
         },
         length: '',
       };

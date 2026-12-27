@@ -22,9 +22,14 @@ export interface Exclusion {
   /** The set that the subject is in, `document:roadmap#blocked`. */
   set: string;
   object: ObjectRef;
+  /** A name, or a rule such as `blocked & flagged` if it takes more than one. */
   relation: string;
   way: Way;
+  /** All ways, if the rule needs more than one. */
+  ways: Way[];
   onward: Onward[];
+  /** Whether nothing else could have led to a "yes". False in one part of a rule with other parts. */
+  decisive: boolean;
 }
 
 /** What an explanation says, in the terms of the picture. */
@@ -41,9 +46,12 @@ export function read(explanation: Explanation, subject: string): Reading {
       notExcluded: unique(exclusionsWithoutMatch(explanation)),
     };
   }
-  const [first, ...others] = exclusions(explanation, subject, [
-    { object: parseSet(explanation.question).object, relation: null },
-  ]);
+  const [first, ...others] = exclusions(
+    explanation,
+    subject,
+    [{ object: parseSet(explanation.question).object, relation: null }],
+    true,
+  );
   return first
     ? { kind: 'excluded', first, others }
     : { kind: 'no-match', needsAll: missingPart(explanation) };
@@ -57,13 +65,24 @@ function waysOf(explanation: Explanation, subject: string): Way[] {
     if (reasons.length > 0) return reasons.flatMap((reason) => collect(reason, path));
     // The service writes from the resource to the subject.
     const steps = path.map(parseRelationship).reverse();
-    const reached = steps[0] ? steps[0].text.endsWith(`@${subject}`) : node.question === subject;
+    const reached = node.question === subject || (steps[0] !== undefined && names(steps[0], node, subject));
     return [{ steps, whole: reached }];
   };
   const ways = new Map(
     collect(explanation, []).map((way) => [way.steps.map(({ text }) => text).join(), way]),
   );
   return [...ways.values()];
+}
+
+/** Whether a way begins at the subject. The parent of an arrow can be the subject itself: `group:eng` in `parent->member`. */
+function names(first: Relationship, node: Explanation, subject: string): boolean {
+  if (first.text.endsWith(`@${subject}`)) return true;
+  const [, target] = parseSet(node.question).name.split('->');
+  return (
+    target !== undefined &&
+    first.subjectRelation === null &&
+    `${objectText(first.subject)}#${target}` === subject
+  );
 }
 
 /** In a "yes", the parts that say "no" are the exclusions that did not apply. */
@@ -75,20 +94,25 @@ function exclusionsWithoutMatch(node: Explanation): string[] {
 }
 
 /** In a "no", the parts that say "yes" are the reasons why the subject was taken out. */
-function exclusions(node: Explanation, subject: string, trail: Onward[]): Exclusion[] {
+function exclusions(node: Explanation, subject: string, trail: Onward[], decisive: boolean): Exclusion[] {
+  const only = decisive && node.because.length === 1;
   return node.because.flatMap((reason) => {
     const next = follow(trail, node, reason);
-    if (!reason.allowed) return exclusions(reason, subject, next);
-    const { object, name } = parseSet(reason.question);
-    return waysOf(reason, subject)
-      .slice(0, 1)
-      .map((way) => ({
-        set: reason.question,
-        object,
-        relation: name,
-        way,
-        onward: onwardFrom(next, object),
-      }));
+    if (!reason.allowed) return exclusions(reason, subject, next, only);
+    const asked = parseSet(reason.question);
+    // A part of a rule has no object of its own. It is about the one that the rule belongs to.
+    const isSet = reason.question.includes('#');
+    const object = isSet ? asked.object : (next.at(-1)?.object ?? asked.object);
+    const ways = waysOf(reason, subject);
+    return ways.slice(0, 1).map((way) => ({
+      set: isSet ? reason.question : `${objectText(object)}#${reason.question}`,
+      object,
+      relation: isSet ? asked.name : reason.question,
+      way,
+      ways,
+      onward: onwardFrom(next, object),
+      decisive: only,
+    }));
   });
 }
 
