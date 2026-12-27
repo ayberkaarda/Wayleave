@@ -285,16 +285,21 @@ Bir yazmadan daha eski olmaması gereken kontrol, onun belirtecini taşır:
 Spring Security ile izin bir ek açıklamadır (annotation):
 
 ```java
-@Bean
-WayleaveAuthorization wayleave() {
-    return new WayleaveAuthorization(new WayleaveClient(URI.create("http://localhost:8080"), apiKey));
-}
+@Configuration
+@EnableMethodSecurity // without it nobody looks at the annotations
+class Security {
 
-@Bean
-static MethodSecurityExpressionHandler expressions(WayleaveAuthorization wayleave) {
-    var handler = new DefaultMethodSecurityExpressionHandler();
-    handler.setPermissionEvaluator(wayleave);
-    return handler;
+    @Bean
+    WayleaveAuthorization wayleave() {
+        return new WayleaveAuthorization(new WayleaveClient(URI.create("http://localhost:8080"), apiKey));
+    }
+
+    @Bean
+    static MethodSecurityExpressionHandler expressions(WayleaveAuthorization wayleave) {
+        var handler = new DefaultMethodSecurityExpressionHandler();
+        handler.setPermissionEvaluator(wayleave);
+        return handler;
+    }
 }
 
 @GetMapping("/documents/{id}")

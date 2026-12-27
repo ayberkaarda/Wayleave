@@ -285,16 +285,21 @@ A check that must not be older than a write carries its token:
 With Spring Security, a permission is an annotation:
 
 ```java
-@Bean
-WayleaveAuthorization wayleave() {
-    return new WayleaveAuthorization(new WayleaveClient(URI.create("http://localhost:8080"), apiKey));
-}
+@Configuration
+@EnableMethodSecurity // without it nobody looks at the annotations
+class Security {
 
-@Bean
-static MethodSecurityExpressionHandler expressions(WayleaveAuthorization wayleave) {
-    var handler = new DefaultMethodSecurityExpressionHandler();
-    handler.setPermissionEvaluator(wayleave);
-    return handler;
+    @Bean
+    WayleaveAuthorization wayleave() {
+        return new WayleaveAuthorization(new WayleaveClient(URI.create("http://localhost:8080"), apiKey));
+    }
+
+    @Bean
+    static MethodSecurityExpressionHandler expressions(WayleaveAuthorization wayleave) {
+        var handler = new DefaultMethodSecurityExpressionHandler();
+        handler.setPermissionEvaluator(wayleave);
+        return handler;
+    }
 }
 
 @GetMapping("/documents/{id}")
