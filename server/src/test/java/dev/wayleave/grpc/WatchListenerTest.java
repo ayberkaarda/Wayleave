@@ -64,7 +64,7 @@ class WatchListenerTest {
         CompletableFuture<Void> sent = new CompletableFuture<>();
         Thread thread = Thread.ofPlatform().daemon().start(() -> {
             try {
-                listener.position(1);
+                listener.position(State.written(1));
                 sent.complete(null);
             } catch (IOException e) {
                 sent.completeExceptionally(e);

@@ -40,8 +40,8 @@ public class WatchStreams {
 
         void event(WatchEvent event) throws IOException;
 
-        /** Nothing happened up to this revision that was not sent. */
-        void position(long revision) throws IOException;
+        /** Nothing happened up to this state that was not sent. */
+        void position(State at) throws IOException;
 
         /** Waits until the other side can take an event, if there is a way to know. */
         default void awaitReady() throws IOException {}
@@ -85,8 +85,8 @@ public class WatchStreams {
      * Sends everything after the state that a token names on a thread of its own, or all from now on without a token.
      */
     public void start(Caller caller, @Nullable String token, Listener listener) {
-        long after = token == null ? caller.latest().state().revision() : revision(caller, token);
-        if (!history.isComplete(caller.tenant(), after)) {
+        State after = token == null ? caller.latest().state() : state(caller, token);
+        if (!history.isComplete(caller.tenant(), after.revision())) {
             throw new ApiException(
                     HttpStatus.GONE,
                     "position_expired",
@@ -114,22 +114,25 @@ public class WatchStreams {
         });
     }
 
-    private long revision(Caller caller, String token) {
-        long revision = ConsistencyToken.state(caller.tenant(), token).revision();
+    private State state(Caller caller, String token) {
+        State named = ConsistencyToken.state(caller.tenant(), token);
+        long revision = named.revision();
         if (revision > caller.latest().state().revision()
                 && revision > revisions.latest(caller.tenant()).state().revision()) {
             throw ConsistencyToken.invalid("The consistency token names a state that does not exist.");
         }
-        return revision;
+        return named;
     }
 
     private void close(Caller caller) {
         open.computeIfPresent(caller.tenant(), (tenant, count) -> count == 1 ? null : count - 1);
     }
 
-    private void follow(Caller caller, long after, Listener listener) throws IOException, InterruptedException {
-        long last = after;
-        listener.position(last);
+    private void follow(Caller caller, State after, Listener listener) throws IOException, InterruptedException {
+        long last = after.revision();
+        // The whole state: a token that forgets what had expired could bring it back in a check.
+        State position = after;
+        listener.position(position);
         long shown = System.nanoTime();
         do {
             Optional<State> state = keys.stateFor(caller);
@@ -159,6 +162,7 @@ public class WatchStreams {
                     listener.event(event);
                     sent.increment();
                     last = event.revision();
+                    position = State.written(last);
                 }
                 shown = System.nanoTime();
                 if (last < latest) {
@@ -166,7 +170,7 @@ public class WatchStreams {
                 }
             }
             if (System.nanoTime() - shown > properties.positionInterval().toNanos()) {
-                listener.position(last);
+                listener.position(position);
                 shown = System.nanoTime();
             }
             if (stopping.await(properties.pollInterval().toMillis(), TimeUnit.MILLISECONDS)) {

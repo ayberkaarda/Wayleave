@@ -2,6 +2,7 @@ package dev.wayleave;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.google.protobuf.Empty;
 import com.google.protobuf.Timestamp;
@@ -422,6 +423,21 @@ class GrpcTest {
                         .hasNext(),
                 Code.INVALID_ARGUMENT,
                 "invalid_token");
+    }
+
+    /** A token that knows what had expired must not be replaced by one that does not. */
+    @Test
+    void thePositionKeepsWhatHadExpired() {
+        AuthorizationBlockingStub stub = with(api.documents());
+        Instant end = Instant.now().plusSeconds(2);
+        stub.write(ending("document:a#viewer@user:anna", end.getEpochSecond()));
+        CheckRequest question = check("document:a", "viewer", "user:anna");
+        await().until(() -> !stub.check(question).getAllowed());
+        String token = stub.check(question).getToken();
+        assertThat(stub.watch(WatchRequest.newBuilder().setAfter(token).build())
+                        .next()
+                        .getToken())
+                .isEqualTo(token);
     }
 
     /** More than fits into the buffers between the two, for a listener that starts to read late. */

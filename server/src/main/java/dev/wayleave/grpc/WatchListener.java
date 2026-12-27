@@ -66,9 +66,9 @@ final class WatchListener implements WatchStreams.Listener {
     }
 
     @Override
-    public void position(long revision) throws IOException {
+    public void position(State at) throws IOException {
         send(WatchResponse.newBuilder()
-                .setToken(ConsistencyToken.of(caller.tenant(), State.written(revision)))
+                .setToken(ConsistencyToken.of(caller.tenant(), at))
                 .build());
     }
 

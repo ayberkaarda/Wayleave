@@ -44,12 +44,12 @@ class WatchController {
             }
 
             @Override
-            public void position(long at) throws IOException {
-                String here = ConsistencyToken.of(caller.tenant(), State.written(at));
+            public void position(State at) throws IOException {
+                String here = ConsistencyToken.of(caller.tenant(), at);
                 emitter.send(SseEmitter.event()
                         .name("position")
                         .id(here)
-                        .data(new Position(at, here), MediaType.APPLICATION_JSON));
+                        .data(new Position(at.revision(), here), MediaType.APPLICATION_JSON));
             }
 
             @Override
