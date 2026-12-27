@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
@@ -104,6 +105,24 @@ class PreviewTest {
         assertThat(preview.path("misfits")).hasSize(1);
         assertThat(preview.at("/misfits/0").asString()).contains("document:a#banned@user:anna");
         assertThat(preview.path("checks")).isEmpty();
+    }
+
+    /** Each misfit names all that the relation accepts, so many of them would fill the memory. */
+    @Test
+    void namesOnlySomeOfManyMisfits() {
+        Client client = api.tenant();
+        List<String> relations = IntStream.range(0, 60).mapToObj(i -> "r" + i).toList();
+        String members = "{ relation " + String.join(": user relation ", relations) + ": user }";
+        client.schema("type user {} type document " + members + " type folder " + members)
+                .expect(200);
+        client.touch(relations.stream()
+                .flatMap(
+                        relation -> Stream.of("document", "folder").map(type -> type + ":a#" + relation + "@user:anna"))
+                .toArray(String[]::new));
+        String other = "type user {} type document { relation viewer: user }";
+        assertThat(preview(client, other, List.of()).expect(200).body().path("misfits"))
+                .hasSize(100);
+        assertThat(client.schema(other).problem(409)).isEqualTo("schema_in_use");
     }
 
     /** It is only waiting to be deleted, and putting the schema in force would not mind it. */

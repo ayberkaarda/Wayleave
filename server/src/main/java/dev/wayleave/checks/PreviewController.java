@@ -73,8 +73,8 @@ class PreviewController {
      *
      * @param version the version in force that the new one was compared with, or 0
      * @param token names the state that all answers are about
-     * @param misfits relationships that the new schema does not accept, one example of each kind. While there are any, it
-     *     cannot be put in force and {@code checks} is empty.
+     * @param misfits relationships that the new schema does not accept, one example of each kind and at most 100.
+     *     While there are any, it cannot be put in force and {@code checks} is empty.
      */
     record Preview(int version, String token, List<String> misfits, List<Compared> checks, int changed) {}
 
