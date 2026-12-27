@@ -69,8 +69,10 @@ public class WriteService {
                     throw new ApiException(
                             HttpStatus.UNPROCESSABLE_CONTENT, "does_not_fit_schema", one + ": " + problem);
                 }));
+        // One moment for the whole write. With several, one precondition could hold before an end and another after it.
+        Instant now = store.now();
         for (Precondition precondition : preconditions) {
-            if (store.exists(tenant, precondition.relationship()) != precondition.exists()) {
+            if (store.exists(tenant, precondition.relationship(), now) != precondition.exists()) {
                 throw new ApiException(
                         HttpStatus.CONFLICT,
                         "precondition_failed",
@@ -80,7 +82,6 @@ public class WriteService {
                                         precondition.exists() ? "does not exist" : "exists"));
             }
         }
-        Instant now = store.now();
         for (Change change : changes) {
             if (change.expiresAt() != null && !change.expiresAt().isAfter(now)) {
                 throw new ApiException(
@@ -100,7 +101,7 @@ public class WriteService {
             boolean touch = change.operation() == Operation.TOUCH;
             // Most are new, so that is tried first.
             boolean added = store.add(tenant, one, change.expiresAt(), place)
-                    || (store.replace(tenant, one, change.expiresAt(), touch, revision)
+                    || (store.replace(tenant, one, change.expiresAt(), touch, revision, now)
                             && store.add(tenant, one, change.expiresAt(), place));
             if (!added && !touch) {
                 throw new ApiException(HttpStatus.CONFLICT, "relationship_exists", one + " exists already.");

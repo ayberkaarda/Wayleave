@@ -106,4 +106,50 @@ class CandidatesTest {
             }
         }
     }
+
+    /** The set is where the search begins and not the first relationship. */
+    @Test
+    void aSetAsTheSubjectReachesAsFarAsInACheck() {
+        Schema schema = SchemaParser.parse("""
+                type user {}
+                type group { relation member: user }
+                type file { relation parent: group relation up: file permission view = parent->member + up->view }
+                """);
+        InMemory state = InMemory.of("file:a#parent@group:g", "file:b#up@file:a");
+        Subject group = Subject.parse("group:g#member");
+        Place view = new Place("file", "view");
+        for (int depth : new int[] {1, 2}) {
+            Limits limits = new Limits(depth, 1_000);
+            Check check = new Check(schema, state, limits);
+            SubjectSet far = new SubjectSet(ObjectRef.parse(depth == 1 ? "file:a" : "file:b"), "view");
+            assertThat(check.check(far, group).allowed()).isTrue();
+            InMemory reachable = new InMemory(state.all().subList(0, depth));
+            assertThat(Candidates.resources(schema, reachable, limits, view, group))
+                    .hasSize(depth);
+        }
+        assertThatExceptionOfType(LimitExceededException.class)
+                .isThrownBy(() -> Candidates.resources(schema, state, new Limits(1, 1_000), view, group));
+    }
+
+    /** 50,000 groups that 99 relations could name, but none does. That is not five million things to remember. */
+    @Test
+    void waysThatNobodyTakesCostNoMemory() {
+        StringBuilder text =
+                new StringBuilder("type user {} type group { relation member: user } type file { relation p0: group ");
+        StringBuilder rule = new StringBuilder("permission view = p0->member");
+        for (int i = 1; i < 99; i++) {
+            text.append("relation p").append(i).append(": group ");
+            rule.append(" + p").append(i).append("->member");
+        }
+        Schema schema = SchemaParser.parse(text.append(rule).append(" }").toString());
+        InMemory state = new InMemory(IntStream.range(0, 50_000)
+                .mapToObj(i -> Relationship.parse("group:g" + i + "#member@user:anna"))
+                .toList());
+        var threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        long before = threads.getCurrentThreadAllocatedBytes();
+        assertThat(Candidates.resources(
+                        schema, state, new Limits(25, 10_000), new Place("file", "view"), Subject.parse("user:anna")))
+                .isEmpty();
+        assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(200_000_000);
+    }
 }

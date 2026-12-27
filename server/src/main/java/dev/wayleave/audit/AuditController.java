@@ -37,9 +37,9 @@ class AuditController {
     @GetMapping("/v1/audit")
     AuditPage entries(
             @AuthenticationPrincipal Caller caller,
-            @RequestParam @Nullable @Pattern(regexp = "\\P{Cntrl}*") String resource,
-            @RequestParam @Nullable @Pattern(regexp = "\\P{Cntrl}*") String subject,
-            @RequestParam @Nullable @Pattern(regexp = "\\P{Cntrl}*") String actor,
+            @RequestParam @Nullable @Pattern(regexp = "[^\\x00-\\x1f\\x7f]*") String resource,
+            @RequestParam @Nullable @Pattern(regexp = "[^\\x00-\\x1f\\x7f]*") String subject,
+            @RequestParam @Nullable @Pattern(regexp = "[^\\x00-\\x1f\\x7f]*") String actor,
             @RequestParam @Nullable Action action,
             @RequestParam @Nullable UUID cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {

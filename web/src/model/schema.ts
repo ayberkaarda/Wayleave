@@ -15,7 +15,7 @@ export interface Type {
  * the service, and a text that it would refuse gives whatever could be read.
  */
 export function parseSchema(source: string): Type[] {
-  const tokens = source.replace(/\/\/[^\n]*/g, '').match(/[a-z][a-z0-9_]*|->|[^\sa-z]/g) ?? [];
+  const tokens = source.replace(/\/\/[^\n\r]*/g, '').match(/[a-z][a-z0-9_]*|->|[^\sa-z]/g) ?? [];
   const types: Type[] = [];
   let next = 0;
   while (next < tokens.length) {
@@ -154,10 +154,19 @@ function compareMembers(before: Member[], after: Member[]): MemberChange[] {
   ];
 }
 
+/** Comparing takes memory for each pair of parts. Nobody reads a difference of this size. */
+const MOST_PAIRS = 1_000_000;
+
 /** The smallest set of parts to add and remove, found with the longest common subsequence. */
 export function comparePieces(before: string, after: string): Piece[] {
   const a = split(before);
   const b = split(after);
+  if (a.length * b.length > MOST_PAIRS) {
+    return [
+      { text: before, state: 'removed' },
+      { text: after, state: 'added' },
+    ];
+  }
   const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   const at = (i: number, j: number) => common[i]?.[j] ?? 0;
   for (let i = a.length - 1; i >= 0; i--) {
@@ -190,16 +199,20 @@ const split = (text: string) => text.match(/[()]|[^\s()]+/g) ?? [];
 const isParenthesis = ({ text }: Piece) => text === '(' || text === ')';
 
 /**
- * Joins neighbours. Parentheses that only follow from another change are not worth showing: they are written as they are
- * in the new version. If nothing else differs, they are the change.
+ * Joins neighbours. If one of the versions has no parentheses, those of the other only follow from another change and are
+ * not worth showing: they are written as they are in the new version. If both have some, other parts belong together
+ * now, and that can open access to somebody. If nothing else differs, they are the change.
  */
 function quiet(parts: Piece[]): Piece[] {
   const only = parts.every((part) => part.state === 'same' || isParenthesis(part));
-  const shown = only
-    ? parts
-    : parts
-        .filter((part) => !(isParenthesis(part) && part.state === 'removed'))
-        .map((part) => (isParenthesis(part) ? { ...part, state: 'same' as const } : part));
+  const has = (state: Piece['state']) => parts.some((part) => isParenthesis(part) && part.state !== state);
+  const regrouped = has('added') && has('removed');
+  const shown =
+    only || regrouped
+      ? parts
+      : parts
+          .filter((part) => !(isParenthesis(part) && part.state === 'removed'))
+          .map((part) => (isParenthesis(part) ? { ...part, state: 'same' as const } : part));
   const joined: Piece[] = [];
   for (const part of shown) {
     const last = joined.at(-1);

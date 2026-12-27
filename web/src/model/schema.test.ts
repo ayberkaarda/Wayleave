@@ -64,4 +64,23 @@ describe('the difference between two versions', () => {
     const changes = compareSchemas(parseSchema(SOURCE), parseSchema('type user {}'));
     expect(countChanges(changes)).toEqual({ added: 0, removed: 3 });
   });
+
+  it('shows parentheses if other parts belong together now', () => {
+    const pieces = comparePieces('(owner + viewer) - blocked', 'owner + (viewer - suspended)');
+    const of = (state: string) => pieces.filter((piece) => piece.state === state).map(({ text }) => text);
+    expect(of('removed').join(' ')).toContain('(');
+    expect(of('added').join(' ')).toContain('(');
+  });
+
+  it('does not compare endless rules part by part', () => {
+    const long = (name: string) => Array.from({ length: 3_000 }, () => name).join(' | ');
+    expect(comparePieces(long('user'), long('group')).map(({ state }) => state)).toEqual([
+      'removed',
+      'added',
+    ]);
+  });
+
+  it('ends a comment at every kind of line ending', () => {
+    expect(parseSchema('// people\rtype user {}').map(({ name }) => name)).toEqual(['user']);
+  });
 });

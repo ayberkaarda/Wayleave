@@ -3,6 +3,7 @@ package dev.wayleave.relationships;
 import dev.wayleave.tenants.Revisions;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -44,21 +45,22 @@ public class Expiry {
             initialDelayString = "${wayleave.history.expiry-interval}")
     public void run() {
         try {
-            for (long tenant : store.withExpired()) {
-                run(tenant);
+            // In turns, so a tenant with very many ends does not keep the others waiting.
+            List<Long> tenants = store.withExpired();
+            while (!tenants.isEmpty()) {
+                tenants = tenants.stream().filter(this::hasMoreAfterBatch).toList();
             }
         } catch (DataAccessException | CannotCreateTransactionException e) {
             LOG.warn("Could not look for expired relationships, will try again: {}", e.getMessage());
         }
     }
 
-    private void run(long tenant) {
+    private boolean hasMoreAfterBatch(long tenant) {
         try {
-            while (batch(tenant) == BATCH) {
-                // There is more.
-            }
+            return batch(tenant) == BATCH;
         } catch (DataAccessException | CannotCreateTransactionException e) {
             LOG.warn("Could not delete expired relationships of tenant {}, will try again: {}", tenant, e.getMessage());
+            return false;
         }
     }
 

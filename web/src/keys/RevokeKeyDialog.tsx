@@ -16,7 +16,12 @@ export function RevokeKeyDialog({ revoked, onClose }: { revoked: Key; onClose: (
     setBusy(true);
     setProblem('');
     try {
-      await answer(api.DELETE('/v1/keys/{id}', { params: { path: { id: revoked.id } } }));
+      await answer(api.DELETE('/v1/keys/{id}', { params: { path: { id: revoked.id } } })).catch(
+        (error: unknown) => {
+          // It does not work any more: somebody else was faster, or the answer to an earlier try was lost.
+          if (!(error instanceof Refused && error.status === 404)) throw error;
+        },
+      );
       if (own) signOut();
       else {
         onClose();

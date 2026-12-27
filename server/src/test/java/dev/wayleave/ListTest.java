@@ -6,9 +6,11 @@ import static org.awaitility.Awaitility.await;
 import dev.wayleave.Api.Client;
 import dev.wayleave.Api.Response;
 import dev.wayleave.relationships.HistoryCleanUp;
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +18,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 @IntegrationTest
 class ListTest {
@@ -198,5 +202,44 @@ class ListTest {
         assertThat(resources(client, "view", "user:anna", Map.of("cursor", cursor))
                         .problem(410))
                 .isEqualTo("cursor_expired");
+    }
+
+    /** After a restore the same revision will get another content, so nothing may be answered or kept about it. */
+    @Test
+    void aCursorOfALostStateIsRefused() {
+        Client client = files();
+        client.touch("file:late#parent@folder:sub");
+        String cursor =
+                resources(client, "view", "user:anna", Map.of("limit", 1)).text("nextCursor");
+        JdbcClient.create(new DriverManagerDataSource(Infrastructure.database().getJdbcUrl(), "postgres", "superuser"))
+                .sql("""
+                        set session_replication_role = replica;
+                        delete from relationship where (tenant_id, created_revision) in (
+                               select id, revision from tenant order by id desc limit 1);
+                        delete from revision where (tenant_id, revision) in (
+                               select id, revision from tenant order by id desc limit 1);
+                        update tenant set revision = revision - 1 where id = (select max(id) from tenant)
+                        """)
+                .update();
+        assertThat(resources(client, "view", "user:anna", Map.of("cursor", cursor))
+                        .problem(410))
+                .isEqualTo("cursor_expired");
+    }
+
+    @Test
+    void aCursorWithAnImpossibleMomentIsRefused() {
+        Client client = files();
+        for (long moment : new long[] {Long.MIN_VALUE, -1, Long.MAX_VALUE}) {
+            String cursor = "wc_"
+                    + Base64.getUrlEncoder()
+                            .withoutPadding()
+                            .encodeToString(ByteBuffer.allocate(48)
+                                    .putLong(32, 1)
+                                    .putLong(40, moment)
+                                    .array());
+            assertThat(resources(client, "view", "user:anna", Map.of("cursor", cursor))
+                            .problem(400))
+                    .isEqualTo("invalid_cursor");
+        }
     }
 }

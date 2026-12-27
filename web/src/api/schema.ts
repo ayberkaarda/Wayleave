@@ -391,10 +391,6 @@ export interface components {
             token: string;
             explanation: components["schemas"]["Explanation"];
         };
-        SseEmitter: {
-            /** Format: int64 */
-            timeout?: number;
-        };
         VersionView: {
             /** Format: int32 */
             version: number;
@@ -825,13 +821,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description Events. `position` has {revision, token}: everything up to there was sent. `write` has {revision, token, at, schemaVersion, changes: [{operation, relationship, expiresAt}]}. The ID of each is a token to go on from. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": components["schemas"]["SseEmitter"];
+                    "text/event-stream": string;
                 };
             };
             /** @description The request was refused */

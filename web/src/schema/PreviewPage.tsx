@@ -190,8 +190,9 @@ function Compared({ preview, source, inForce, onPreviewAgain }: ComparedProps) {
           onDone={(activated) => {
             setDone({ version: activated, preview, types });
             setDialog(false);
-            // The draft has become a version. The checks are of use for the next one.
-            saveDraft(me.tenant, { ...loadDraft(me.tenant), source: null });
+            // The draft has become a version. The checks are of use for the next one. Another tab may have a new draft.
+            const draft = loadDraft(me.tenant);
+            if (draft.source === source) saveDraft(me.tenant, { ...draft, source: null });
             refresh();
             setTimeout(() => heading.current?.focus());
           }}

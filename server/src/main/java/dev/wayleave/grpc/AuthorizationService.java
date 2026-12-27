@@ -1,5 +1,6 @@
 package dev.wayleave.grpc;
 
+import com.google.protobuf.Message;
 import dev.wayleave.api.v1.AuthorizationGrpc.AuthorizationImplBase;
 import dev.wayleave.api.v1.CheckRequest;
 import dev.wayleave.api.v1.CheckResponse;
@@ -57,11 +58,13 @@ class AuthorizationService extends AuthorizationImplBase {
         answer(observer, caller -> {
             Checks.CheckResponse answer = checks.check(
                     caller,
-                    valid(() -> new Checks.CheckRequest(
-                            ObjectRef.parse(request.getResource()),
-                            request.getPermission(),
-                            Subject.parse(request.getSubject()),
-                            Translation.consistency(request.getConsistency()))));
+                    valid(
+                            request,
+                            () -> new Checks.CheckRequest(
+                                    ObjectRef.parse(request.getResource()),
+                                    request.getPermission(),
+                                    Subject.parse(request.getSubject()),
+                                    Translation.consistency(request.getConsistency()))));
             CheckResponse.Builder response =
                     CheckResponse.newBuilder().setAllowed(answer.allowed()).setToken(answer.token());
             if (request.getExplain()) {
@@ -77,13 +80,15 @@ class AuthorizationService extends AuthorizationImplBase {
                 observer,
                 caller -> Translation.page(lists.resources(
                         caller,
-                        valid(() -> new Lists.ResourcesRequest(
-                                request.getType(),
-                                request.getPermission(),
-                                Subject.parse(request.getSubject()),
-                                Translation.consistency(request.getConsistency()),
-                                Translation.optional(request.getCursor()),
-                                Translation.optional(request.getLimit()))))));
+                        valid(
+                                request,
+                                () -> new Lists.ResourcesRequest(
+                                        request.getType(),
+                                        request.getPermission(),
+                                        Subject.parse(request.getSubject()),
+                                        Translation.consistency(request.getConsistency()),
+                                        Translation.optional(request.getCursor()),
+                                        Translation.optional(request.getLimit()))))));
     }
 
     @Override
@@ -92,19 +97,21 @@ class AuthorizationService extends AuthorizationImplBase {
                 observer,
                 caller -> Translation.page(lists.subjects(
                         caller,
-                        valid(() -> new Lists.SubjectsRequest(
-                                ObjectRef.parse(request.getResource()),
-                                request.getPermission(),
-                                request.getType(),
-                                Translation.consistency(request.getConsistency()),
-                                Translation.optional(request.getCursor()),
-                                Translation.optional(request.getLimit()))))));
+                        valid(
+                                request,
+                                () -> new Lists.SubjectsRequest(
+                                        ObjectRef.parse(request.getResource()),
+                                        request.getPermission(),
+                                        request.getType(),
+                                        Translation.consistency(request.getConsistency()),
+                                        Translation.optional(request.getCursor()),
+                                        Translation.optional(request.getLimit()))))));
     }
 
     @Override
     public void write(WriteRequest request, StreamObserver<WriteResponse> observer) {
         answer(observer, caller -> {
-            var write = valid(() -> Translation.write(request));
+            var write = valid(request, () -> Translation.write(request));
             long revision = writes.write(caller.tenant(), caller.keyId(), write.preconditions(), write.changes());
             return WriteResponse.newBuilder()
                     .setToken(ConsistencyToken.of(caller.tenant(), State.written(revision)))
@@ -116,6 +123,7 @@ class AuthorizationService extends AuthorizationImplBase {
     public void watch(WatchRequest request, StreamObserver<WatchResponse> observer) {
         Caller caller = KeyInterceptor.CALLER.get();
         try {
+            Translation.refuseUnknown(request);
             streams.start(
                     caller,
                     request.hasAfter() ? request.getAfter() : null,
@@ -138,10 +146,11 @@ class AuthorizationService extends AuthorizationImplBase {
     }
 
     /** Applies the rules that Spring applies to requests over HTTP. */
-    private <T> T valid(Supplier<T> message) {
+    private <T> T valid(Message message, Supplier<T> translation) {
         T request;
         try {
-            request = message.get();
+            Translation.refuseUnknown(message);
+            request = translation.get();
         } catch (IllegalArgumentException | DateTimeException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "bad_request", String.valueOf(e.getMessage()));
         }

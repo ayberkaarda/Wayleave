@@ -19,7 +19,7 @@ export interface Write {
 export type Status =
   | { name: 'connecting' }
   | { name: 'live' }
-  /** Nobody listens until `retryAt`. Nothing is missed, because the next try goes on from the last token. */
+  /** Nobody listens until `retryAt`. The next try goes on from the last token, if there was one. */
   | { name: 'lost'; reason: string; retryAt: number }
   | { name: 'paused' }
   /** Trying again does not help. If `gap`, what happened since the last event cannot be had any more. */
@@ -44,7 +44,7 @@ export interface Watch {
   stop: () => void;
   pause: () => void;
   resume: () => void;
-  /** Forgets the position and listens from now on. */
+  /** Forgets the position and the writes before the gap, and listens from now on. */
   restart: () => void;
 }
 
@@ -176,7 +176,7 @@ export function createWatch(listen: Listen): Watch {
     restart() {
       token = null;
       failures = 0;
-      set({ revision: null });
+      set({ revision: null, writes: [], dropped: 0 });
       begin();
     },
   };

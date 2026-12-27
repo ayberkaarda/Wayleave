@@ -12,7 +12,7 @@ option java_package = "dev.wayleave.api.v1";
 //
 // Every call needs the metadata "authorization: Bearer <API key>". A failed call carries a google.rpc.ErrorInfo whose
 // reason is the code of the HTTP API, for example "limit_exceeded". Only what never reaches the service has none, for
-// example a message of more than 2 MB. Without an answer, access must be denied.
+// example a message of more than 2 MB. A field that the service does not know is an error and never ignored. Without an answer, access must be denied.
 //
 // Objects are written as "document:roadmap", subjects as "user:anna" or "group:design#member", and relationships as
 // "document:roadmap#viewer@user:anna".
@@ -25,7 +25,8 @@ service Authorization {
   rpc ListSubjects(ListSubjectsRequest) returns (ListResponse);
   // Makes all changes or none. Needs a key with the role WRITER.
   rpc Write(WriteRequest) returns (WriteResponse);
-  // Every write in order and without gaps. The stream can end at any time; go on with the last token.
+  // Every write in order and without gaps. The stream can end at any time; go on with the last token. If it ends with
+  // the reason "position_expired", read the relationships again first.
   rpc Watch(WatchRequest) returns (stream WatchResponse);
 }
 
@@ -78,7 +79,7 @@ message ListResourcesRequest {
   string subject = 3;
   // Not together with a cursor.
   Consistency consistency = 4;
-  // From the page before.
+  // From the page before. Empty for the first page.
   string cursor = 5;
   // At most 200, or 50 if it is not set.
   int32 limit = 6;

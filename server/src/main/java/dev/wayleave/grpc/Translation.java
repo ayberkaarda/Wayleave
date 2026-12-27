@@ -1,5 +1,6 @@
 package dev.wayleave.grpc;
 
+import com.google.protobuf.Message;
 import com.google.protobuf.Timestamp;
 import dev.wayleave.api.v1.Change;
 import dev.wayleave.api.v1.Changed;
@@ -16,15 +17,38 @@ import dev.wayleave.domain.Relationship;
 import dev.wayleave.relationships.WriteRequest;
 import dev.wayleave.relationships.WriteRequest.Operation;
 import dev.wayleave.watch.WatchEvent;
+import dev.wayleave.web.ApiException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 
 /** Between the messages of the API and the requests and answers that both APIs share. */
 final class Translation {
 
     private Translation() {}
+
+    /**
+     * What this version does not know could be what matters, for example when an access ends. Protobuf drops it without a
+     * word.
+     */
+    static void refuseUnknown(Message message) {
+        if (!message.getUnknownFields().asMap().isEmpty()) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "bad_request",
+                    "%s has a field that this version does not know, or one of another type."
+                            .formatted(message.getDescriptorForType().getName()));
+        }
+        for (Object value : message.getAllFields().values()) {
+            for (Object one : value instanceof List<?> list ? list : List.of(value)) {
+                if (one instanceof Message inner) {
+                    refuseUnknown(inner);
+                }
+            }
+        }
+    }
 
     /** In a message, what is missing is empty. */
     static @Nullable String optional(String text) {
@@ -59,8 +83,9 @@ final class Translation {
                     case OPERATION_CREATE -> Operation.CREATE;
                     case OPERATION_TOUCH -> Operation.TOUCH;
                     case OPERATION_DELETE -> Operation.DELETE;
-                    case OPERATION_UNSPECIFIED, UNRECOGNIZED ->
-                        throw new IllegalArgumentException("A change needs an operation.");
+                    // Refused with the other rules for requests.
+                    case OPERATION_UNSPECIFIED -> null;
+                    case UNRECOGNIZED -> throw new IllegalArgumentException("There is no such operation.");
                 },
                 Relationship.parse(change.getRelationship()),
                 change.hasExpiresAt() ? instant(change.getExpiresAt()) : null);

@@ -28,14 +28,20 @@ export function sentence(reading: Reading, question: Question, kind: Member['kin
   switch (reading.kind) {
     case 'allowed': {
       const relationships = new Set(reading.ways.flatMap(({ steps }) => steps.map(({ text }) => text)));
-      if (relationships.size === 0) return `${subject} is the set that was asked about.`;
-      const start = `${subject} ${has(kind, question)} through ${count(relationships.size, 'relationship')}.`;
+      const whole = reading.ways.every((way) => way.whole);
+      if (relationships.size === 0) {
+        return whole
+          ? `${subject} is the set that was asked about.`
+          : `${subject} ${has(kind, question)}. The reasons are too many to be shown.`;
+      }
+      const more = whole ? '' : ' and more that are not shown';
+      const start = `${subject} ${has(kind, question)} through ${count(relationships.size, 'relationship')}${more}.`;
       return [start, notExcluded(reading.notExcluded, subject)].filter(Boolean).join(' ');
     }
     case 'excluded': {
       const { first, others } = reading;
       const end =
-        first.onward.length === 0
+        first.onward.length === 0 && first.decisive
           ? `That comes before everything that would give ${permission}.`
           : others.length > 0
             ? `${count(others.length, 'other way is', 'other ways are')} stopped as well, and nothing else gives ${permission} on ${resource}.`
@@ -82,7 +88,7 @@ export function inShort(reading: Reading): string {
 
 export function wayInShort({ steps, whole }: Way): string {
   const [first, second] = steps;
-  if (!first) return 'The set itself';
+  if (!first) return whole ? 'The set itself' : 'Through more than can be shown';
   const between = steps.slice(0, -1).map(({ resource }) => resource.id);
   const last = steps.at(-1) ?? first;
   if (!whole) return `Through ${last.subject.id} and more that is not shown`;

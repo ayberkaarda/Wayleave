@@ -16,7 +16,10 @@ export interface Session {
   can: (role: Role) => boolean;
 }
 
-/** The key lives in this tab only and is gone when the tab is closed. It is never a part of an address. */
+/**
+ * The key lives in this tab and is never a part of an address. A browser copies it if somebody duplicates the tab, and
+ * may bring it back together with the tab (docs/adr/0016).
+ */
 export const keptKey = () => sessionStorage.getItem(PLACE);
 export const forgetKey = () => {
   sessionStorage.removeItem(PLACE);
@@ -35,7 +38,8 @@ export async function openSession(
   if (!/^[\x21-\x7e]+$/.test(key)) throw new KeyRefused('This is not a key. Keys have no spaces.');
   let opened = false;
   const refused = () => {
-    if (opened) onKeyRefused();
+    // A late answer to an earlier key must not end the session of the next one.
+    if (opened && keptKey() === key) onKeyRefused();
   };
   const api = createApi(key, refused);
   const me = await answer(api.GET('/v1/me')).catch((error: unknown) => {

@@ -54,11 +54,11 @@ class RelationshipController {
     @GetMapping
     RelationshipPage list(
             @AuthenticationPrincipal Caller caller,
-            @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String objectType,
-            @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String objectId,
-            @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String relation,
-            @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String subjectType,
-            @RequestParam(defaultValue = "") @Pattern(regexp = "\\P{Cntrl}*") String subjectId,
+            @RequestParam(defaultValue = "") @Pattern(regexp = "[^\\x00-\\x1f\\x7f]*") String objectType,
+            @RequestParam(defaultValue = "") @Pattern(regexp = "[^\\x00-\\x1f\\x7f]*") String objectId,
+            @RequestParam(defaultValue = "") @Pattern(regexp = "[^\\x00-\\x1f\\x7f]*") String relation,
+            @RequestParam(defaultValue = "") @Pattern(regexp = "[^\\x00-\\x1f\\x7f]*") String subjectType,
+            @RequestParam(defaultValue = "") @Pattern(regexp = "[^\\x00-\\x1f\\x7f]*") String subjectId,
             @RequestParam(defaultValue = "0-0") @Pattern(regexp = Cursor.FORMAT) String cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
         Filter filter = new Filter(objectType, objectId, relation, subjectType, subjectId);

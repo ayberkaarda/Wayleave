@@ -2,6 +2,7 @@ package dev.wayleave.client;
 
 import dev.wayleave.client.WatchEvent.RelationshipChange;
 import java.io.BufferedReader;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -25,9 +26,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -49,7 +52,10 @@ public final class WayleaveClient {
     private final String key;
     private final Duration timeout;
     private final HttpClient http;
-    private final JsonMapper json = JsonMapper.builder().build();
+    private final JsonMapper json = JsonMapper.builder()
+            // With two answers in one nobody knows which one is meant.
+            .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+            .build();
 
     /** Connects with a timeout of five seconds for every call. */
     public WayleaveClient(URI service, String key) {
@@ -76,6 +82,8 @@ public final class WayleaveClient {
         this.http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(timeout)
+                // The key is only for this service.
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
     }
 
@@ -106,9 +114,7 @@ public final class WayleaveClient {
                         "permission", permission,
                         "subject", subject,
                         "consistency", consistency.json()),
-                answer -> new Decision(
-                        answer.required("allowed").booleanValue(),
-                        answer.required("token").stringValue()));
+                answer -> new Decision(bool(answer, "allowed"), string(answer, "token")));
     }
 
     /** Makes all changes or none, and returns the token of the new state. */
@@ -116,7 +122,7 @@ public final class WayleaveClient {
         return post(
                 "/v1/relationships/write",
                 Map.of("changes", Arrays.stream(changes).map(Change::json).toList()),
-                answer -> answer.required("token").stringValue());
+                answer -> string(answer, "token"));
     }
 
     /** The objects of a type that the subject has the permission on. {@code cursor} is null for the first page. */
@@ -136,7 +142,12 @@ public final class WayleaveClient {
         }
         return post(path, body, page -> {
             List<String> items = new ArrayList<>();
-            page.required("items").forEach(item -> items.add(item.stringValue()));
+            for (JsonNode item : array(page, "items")) {
+                if (!item.isString()) {
+                    throw new IllegalArgumentException("An item is not a text");
+                }
+                items.add(item.stringValue());
+            }
             return new Page(items, text(page, "nextCursor"));
         });
     }
@@ -144,6 +155,9 @@ public final class WayleaveClient {
     /**
      * Passes every write to the handler, in order and without gaps, until the thread is interrupted. Connects again by
      * itself. If the handler fails, the watch ends with its exception.
+     *
+     * <p>The first event names the position where the watch starts and has no changes. Without a token, writes before that
+     * event are not shown, also if it takes several attempts to connect.
      *
      * @param after the token of the last event that was handled, or null to start now
      * @throws WayleaveException if it makes no sense to go on. With the code {@code position_expired} the token is too
@@ -193,15 +207,28 @@ public final class WayleaveClient {
         }
     }
 
-    /** Closes a stream that says nothing for too long. A handler may take as long as it wants. */
-    private static final class Guard {
+    /** Closes a stream that says nothing for too long. A handler may take as long as it wants, and so may a long event. */
+    private static final class Guard extends FilterInputStream {
 
-        private final InputStream stream;
         private volatile long heard = System.nanoTime();
         private volatile boolean handling;
 
         Guard(InputStream stream) {
-            this.stream = stream;
+            super(stream);
+        }
+
+        @Override
+        public int read() throws IOException {
+            int one = super.read();
+            heard();
+            return one;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            int count = super.read(buffer, offset, length);
+            heard();
+            return count;
         }
 
         void run() {
@@ -209,7 +236,7 @@ public final class WayleaveClient {
                 while (handling || System.nanoTime() - heard < SILENCE.toNanos()) {
                     Thread.sleep(1_000);
                 }
-                stream.close();
+                close();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (IOException e) {
@@ -247,14 +274,14 @@ public final class WayleaveClient {
             Thread guarding = Thread.ofVirtual().start(guard::run);
             try {
                 if (response.statusCode() != OK) {
-                    throw problem(response.statusCode(), stream.readAllBytes());
+                    throw problem(response.statusCode(), whatArrived(guard));
                 }
                 String type = response.headers().firstValue("Content-Type").orElse("");
                 if (!type.startsWith("text/event-stream")) {
                     throw new WayleaveException(OK, UNEXPECTED, "Not a stream of events but " + type);
                 }
                 read(
-                        new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8)),
+                        new BufferedReader(new InputStreamReader(guard, StandardCharsets.UTF_8)),
                         guard,
                         position,
                         handler);
@@ -264,13 +291,21 @@ public final class WayleaveClient {
         }
     }
 
+    /** The status says what to do, even if the explanation is cut off. */
+    private static byte[] whatArrived(InputStream body) {
+        try {
+            return body.readAllBytes();
+        } catch (IOException e) {
+            return new byte[0];
+        }
+    }
+
     private void read(BufferedReader lines, Guard guard, Position position, Consumer<WatchEvent> handler)
             throws IOException, InterruptedException {
         String name = "";
         StringBuilder data = new StringBuilder();
         String line = lines.readLine();
         while (line != null) {
-            guard.heard();
             if (line.startsWith("event:")) {
                 name = line.substring("event:".length()).strip();
             } else if (line.startsWith("data:")) {
@@ -296,16 +331,17 @@ public final class WayleaveClient {
     private static WatchEvent event(JsonNode event, boolean write) {
         List<RelationshipChange> changes = new ArrayList<>();
         if (write) {
-            event.required("changes")
-                    .forEach(change -> changes.add(new RelationshipChange(
-                            created(change.required("operation").stringValue()),
-                            change.required("relationship").stringValue(),
-                            time(change, "expiresAt"))));
+            for (JsonNode change : array(event, "changes")) {
+                changes.add(new RelationshipChange(
+                        created(string(change, "operation")),
+                        string(change, "relationship"),
+                        time(change, "expiresAt")));
+            }
         }
         return new WatchEvent(
-                event.required("revision").longValue(),
-                event.required("token").stringValue(),
-                write ? Instant.parse(event.required("at").stringValue()) : null,
+                number(event, "revision"),
+                string(event, "token"),
+                write ? Instant.parse(string(event, "at")) : null,
                 event.path("schemaVersion").isNumber()
                         ? event.path("schemaVersion").intValue()
                         : null,
@@ -325,9 +361,35 @@ public final class WayleaveClient {
         return text == null ? null : Instant.parse(text);
     }
 
+    /** Null only if there is no value. Something else than a text must not look like that. */
     private static @Nullable String text(JsonNode json, String field) {
         JsonNode value = json.path(field);
-        return value.isString() ? value.stringValue() : null;
+        return value.isMissingNode() || value.isNull() ? null : string(json, field);
+    }
+
+    private static String string(JsonNode json, String field) {
+        return typed(json, field, JsonNode::isString).stringValue();
+    }
+
+    private static boolean bool(JsonNode json, String field) {
+        return typed(json, field, JsonNode::isBoolean).booleanValue();
+    }
+
+    private static long number(JsonNode json, String field) {
+        return typed(json, field, JsonNode::canConvertToLong).longValue();
+    }
+
+    private static JsonNode array(JsonNode json, String field) {
+        return typed(json, field, JsonNode::isArray);
+    }
+
+    /** Jackson takes null for an empty list and for a missing text. Here it is a mistake. */
+    private static JsonNode typed(JsonNode json, String field, Predicate<JsonNode> isRight) {
+        JsonNode value = json.path(field);
+        if (!isRight.test(value)) {
+            throw new IllegalArgumentException("The field " + field + " is missing or has another type");
+        }
+        return value;
     }
 
     private <T> T post(String path, Map<String, Object> body, Function<JsonNode, T> answer) {

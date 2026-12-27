@@ -34,14 +34,14 @@ export function WatchPage() {
       <div className="panel table">
         <div className="bar watch-bar">
           <StatusLine status={status} revision={revision} />
-          <Action status={status} watch={watch} />
+          <Action status={status} watch={watch} hasPosition={revision !== null} />
         </div>
         {writes.length === 0 ? (
           <div className="watch-empty">
             <Sign name="watch" size={40} />
             <p className="muted">
               {status.name === 'live'
-                ? 'Nothing was written since you opened this page.'
+                ? 'Nothing was written since this page began to listen.'
                 : 'No write has arrived yet.'}
             </p>
             {can('WRITER') && (
@@ -99,10 +99,18 @@ function StatusLine({ status, revision }: { status: Status; revision: number | n
   );
 }
 
-function Action({ status, watch }: { status: Status; watch: ReturnType<typeof useWatch>['watch'] }) {
+interface ActionProps {
+  status: Status;
+  watch: ReturnType<typeof useWatch>['watch'];
+  hasPosition: boolean;
+}
+
+function Action({ status, watch, hasPosition }: ActionProps) {
   if (status.name === 'paused') return <Button onClick={watch.resume}>Go on</Button>;
   if (status.name === 'lost') return <Button onClick={watch.resume}>Try now</Button>;
   if (status.name === 'ended') return <Button onClick={watch.restart}>Start from now</Button>;
+  // Without a position there is nothing to go on from, so a pause would lose what happens meanwhile.
+  if (!hasPosition) return null;
   return <Button onClick={watch.pause}>Pause</Button>;
 }
 

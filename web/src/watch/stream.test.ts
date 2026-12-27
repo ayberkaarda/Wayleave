@@ -139,6 +139,8 @@ describe('the watch', () => {
     watch.restart();
     await settle();
     expect(connections[0]?.after).toBeNull();
+    // Later writes must not look like they follow the ones before the gap.
+    expect(watch.state().writes).toEqual([]);
     watch.stop();
   });
 

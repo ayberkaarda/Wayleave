@@ -55,7 +55,13 @@ record ListCursor(State state, String after) {
             ByteBuffer parts = ByteBuffer.wrap(bytes);
             byte[] signature = new byte[SIGNATURE];
             parts.get(signature);
-            State state = State.of(parts.getLong(), parts.getLong());
+            long revision = parts.getLong();
+            long expiredMicros = parts.getLong();
+            if (revision < 0 || expiredMicros < 0) {
+                // Never written, and the extremes cannot be turned into a moment and back.
+                throw invalid();
+            }
+            State state = State.of(revision, expiredMicros);
             ListCursor cursor =
                     new ListCursor(state, StandardCharsets.UTF_8.decode(parts).toString());
             if (!MessageDigest.isEqual(signature, signature(tenant, question, cursor))) {

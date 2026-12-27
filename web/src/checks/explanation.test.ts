@@ -68,4 +68,40 @@ describe('an explanation', () => {
     expect(withoutMatch(noMatch)).toEqual(['document:roadmap#editor', 'document:roadmap#owner']);
     expect(rulesOf(allowed)).toEqual(['document.view', 'folder.view']);
   });
+
+  it('keeps a rule of several parts together, with a way for each', () => {
+    const both = part('document:roadmap#view', false, {
+      rule: 'viewer - (blocked & flagged)',
+      because: [
+        part('blocked & flagged', true, {
+          because: [
+            part('document:roadmap#blocked', true, { path: ['document:roadmap#blocked@user:kit'] }),
+            part('document:roadmap#flagged', true, { path: ['document:roadmap#flagged@user:kit'] }),
+          ],
+        }),
+      ],
+    });
+    expect(read(both, 'user:kit')).toMatchObject({
+      kind: 'excluded',
+      first: {
+        object: { type: 'document', id: 'roadmap' },
+        relation: 'blocked & flagged',
+        ways: [{ whole: true }, { whole: true }],
+        decisive: true,
+      },
+    });
+  });
+
+  it('is whole if the parent of an arrow is the subject itself', () => {
+    const arrow = part('document:roadmap#parent->member', true, {
+      path: ['document:roadmap#parent@group:eng'],
+    });
+    expect(read(arrow, 'group:eng#member')).toMatchObject({ ways: [{ whole: true }] });
+    expect(read(arrow, 'group:design#member')).toMatchObject({ ways: [{ whole: false }] });
+    const computed = part('document:roadmap#parent->all', true, {
+      path: ['document:roadmap#parent@group:eng'],
+      because: [part('group:eng#all', true)],
+    });
+    expect(read(computed, 'group:eng#all')).toMatchObject({ ways: [{ whole: true }] });
+  });
 });

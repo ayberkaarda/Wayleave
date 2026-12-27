@@ -7,6 +7,8 @@ plugins {
 
 // The gRPC API and the code generated from it. Applications in other languages take the .proto file.
 dependencies {
+    // Applications get the versions as well.
+    api(platform(libs.spring.boot.bom))
     api("io.grpc:grpc-protobuf")
     api("io.grpc:grpc-stub")
     constraints {

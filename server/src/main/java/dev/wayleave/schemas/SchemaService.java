@@ -9,7 +9,6 @@ import dev.wayleave.web.ApiException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class SchemaService {
 
     private static final int SHOWN = 5;
+
+    /** Each one names all that the relation accepts, which can be most of the schema. */
+    private static final int SHOWN_IN_PREVIEW = 100;
 
     private final Schemas schemas;
     private final Revisions revisions;
@@ -44,7 +46,7 @@ public class SchemaService {
      * What a preview compares with, all of it from one moment.
      *
      * @param current the version in force, or empty if there is none yet
-     * @param misfits examples of relationships that the new schema does not accept
+     * @param misfits up to 100 examples of relationships that the new schema does not accept
      */
     public record Basis(State state, Optional<SchemaVersion> current, List<String> misfits) {}
 
@@ -52,12 +54,16 @@ public class SchemaService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Basis basis(long tenant, Schema schema) {
         State state = revisions.latest(tenant).state();
-        return new Basis(state, schemas.find(tenant, state.revision()), misfits(tenant, state.expired(), schema));
+        return new Basis(
+                state,
+                schemas.find(tenant, state.revision()),
+                misfits(tenant, state.expired(), schema, SHOWN_IN_PREVIEW));
     }
 
-    private List<String> misfits(long tenant, Instant expired, Schema schema) {
+    private List<String> misfits(long tenant, Instant expired, Schema schema, int most) {
         return stored.examples(tenant, expired).stream()
                 .flatMap(example -> schema.problemWith(example).stream().map(problem -> example + ": " + problem))
+                .limit(most)
                 .toList();
     }
 
@@ -80,14 +86,14 @@ public class SchemaService {
                     "Version %d is in force and not version %d.".formatted(before, expected));
         }
         // Nobody should have to delete what has expired and is only waiting to be marked.
-        stored.dropExpired(caller.tenant(), revision);
-        List<String> misfits = misfits(caller.tenant(), Instant.EPOCH, schema);
+        Instant expired = revisions.latest(caller.tenant()).state().expired();
+        List<String> misfits = misfits(caller.tenant(), expired, schema, SHOWN);
         if (!misfits.isEmpty()) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "schema_in_use",
                     "Delete the relationships that the new schema does not accept first. For example "
-                            + misfits.stream().limit(SHOWN).collect(Collectors.joining(" ")));
+                            + String.join(" ", misfits));
         }
         schemas.add(caller.tenant(), before + 1, source, revision, caller.keyId());
         return schemas.find(caller.tenant(), revision).orElseThrow();

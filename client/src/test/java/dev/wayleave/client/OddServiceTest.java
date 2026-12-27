@@ -27,6 +27,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 
 /** What the library does if something else than a healthy service answers. Never "allowed", and never for ever. */
@@ -94,6 +95,9 @@ class OddServiceTest {
                 "true",
                 "{\"allowed\":true}",
                 "{\"allowed\":\"true\",\"token\":\"t\"}",
+                "{\"allowed\":true,\"token\":null}",
+                "{\"allowed\":null,\"token\":\"t\"}",
+                "{\"allowed\":false,\"allowed\":true,\"token\":\"t\"}",
                 "{\"allowed\":1,\"token\":\"t\"}",
                 "<html>Sign in</html>"
             })
@@ -102,6 +106,55 @@ class OddServiceTest {
         assertThatThrownBy(() -> client("").check("document:a", "view", "user:anna"))
                 .isInstanceOfSatisfying(
                         WayleaveException.class, e -> assertThat(e.code()).isEqualTo("unexpected_response"));
+    }
+
+    /** Each of them would look like the end of the list. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"items\":null}",
+                "{\"items\":\"document:a\"}",
+                "{\"items\":[null]}",
+                "{\"items\":[],\"nextCursor\":7}"
+            })
+    void anOddListIsNoList(String body) {
+        answers(200, "application/json", body, false);
+        assertThatThrownBy(() -> client("").listResources("document", "view", "user:anna", null))
+                .isInstanceOfSatisfying(
+                        WayleaveException.class, e -> assertThat(e.code()).isEqualTo("unexpected_response"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "null",
+                "{}",
+                "[{\"operation\":\"CREATED\",\"relationship\":null}]",
+                "[{\"operation\":\"CREATED\",\"relationship\":\"a:b#c@d:e\",\"expiresAt\":1767225600}]"
+            })
+    void anOddWriteDoesNotReachTheHandler(String changes) {
+        answers(200, "text/event-stream", WRITE.replace("[]", changes), true);
+        List<WatchEvent> events = new CopyOnWriteArrayList<>();
+        assertThatThrownBy(() -> client("").watch("wt_1", events::add))
+                .isInstanceOfSatisfying(
+                        WayleaveException.class, e -> assertThat(e.code()).isEqualTo("unexpected_response"));
+        assertThat(events).isEmpty();
+    }
+
+    /** Otherwise the watch would try again for ever, and nobody would learn that the position is gone. */
+    @Test
+    void aWatchEndsEvenIfTheReasonIsCutOff() {
+        server.createContext("/", exchange -> {
+            paths.add(exchange.getRequestURI().toString());
+            exchange.sendResponseHeaders(410, 1_000);
+            exchange.getResponseBody().write('{');
+            exchange.getResponseBody().flush();
+            exchange.close();
+        });
+        assertThatThrownBy(() -> client("").watch("wt_1", event -> {}))
+                .isInstanceOfSatisfying(
+                        WayleaveException.class, e -> assertThat(e.status()).isEqualTo(410));
+        assertThat(paths).hasSize(1);
     }
 
     @Test
@@ -139,10 +192,20 @@ class OddServiceTest {
 
     @Test
     void aWatchEndsIfItIsSentElsewhere() {
-        answers(302, "text/plain", "", false);
+        server.createContext("/", exchange -> {
+            paths.add(exchange.getRequestURI().toString());
+            exchange.getResponseHeaders().add("Location", "/elsewhere");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
         assertThatThrownBy(() -> client("").watch(null, event -> {}))
                 .isInstanceOfSatisfying(
                         WayleaveException.class, e -> assertThat(e.status()).isEqualTo(302));
+        assertThatThrownBy(() -> client("").check("document:a", "view", "user:anna"))
+                .isInstanceOfSatisfying(
+                        WayleaveException.class, e -> assertThat(e.status()).isEqualTo(302));
+        // The key was not sent there.
+        assertThat(paths).containsExactly("/v1/watch", "/v1/check");
     }
 
     @Test
@@ -205,8 +268,16 @@ class OddServiceTest {
         assertThatThrownBy(() -> wayleave.hasPermission(anna, null, "document", "view"))
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> wayleave.hasPermission(anna, null, "view")).isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> wayleave.hasPermission(nobody, "a", "document", "view"))
+        assertThatThrownBy(() -> wayleave.hasPermission(anna, "a", null, "view"))
                 .isInstanceOf(AccessDeniedException.class);
+        WayleaveAuthorization ownNames = new WayleaveAuthorization(client(""), who -> "user:" + who.getName());
+        var notYet = UsernamePasswordAuthenticationToken.unauthenticated("anna", "x");
+        for (Authentication other : List.of(nobody, notYet)) {
+            assertThatThrownBy(() -> wayleave.hasPermission(other, "a", "document", "view"))
+                    .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> ownNames.hasPermission(other, "a", "document", "view"))
+                    .isInstanceOf(AccessDeniedException.class);
+        }
         assertThat(paths).hasSize(1);
     }
 }

@@ -10,6 +10,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.AuthorizationServiceException;
 import org.springframework.security.access.PermissionEvaluator;
+import org.springframework.security.authentication.AuthenticationTrustResolver;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.core.Authentication;
@@ -24,6 +26,8 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
 public final class WayleaveAuthorization implements PermissionEvaluator {
 
     private static final Pattern VARIABLE = Pattern.compile("\\{([^}]+)}");
+
+    private static final AuthenticationTrustResolver TRUST = new AuthenticationTrustResolverImpl();
 
     private final WayleaveClient client;
     private final Subjects subjects;
@@ -50,10 +54,10 @@ public final class WayleaveAuthorization implements PermissionEvaluator {
     /** For {@code hasPermission(#id, 'document', 'view')}. */
     @Override
     public boolean hasPermission(
-            Authentication authentication, @Nullable Serializable id, String type, Object permission) {
-        if (id == null) {
-            // As text it would be the object "null", which nobody meant.
-            throw new AuthorizationServiceException("There is no ID to ask about");
+            Authentication authentication, @Nullable Serializable id, @Nullable String type, Object permission) {
+        if (id == null || type == null) {
+            // As text it would be the object or the type "null", which nobody meant.
+            throw new AuthorizationServiceException("There is no type or no ID to ask about");
         }
         return check(authentication, type + ":" + id, permission);
     }
@@ -81,7 +85,8 @@ public final class WayleaveAuthorization implements PermissionEvaluator {
 
     private boolean check(@Nullable Authentication authentication, String resource, Object permission) {
         try {
-            String subject = authentication == null ? null : subjects.of(authentication);
+            // Checked here and not only by who maps the names, because everybody can write such a mapping.
+            String subject = TRUST.isAuthenticated(authentication) ? subjects.of(authentication) : null;
             if (subject == null) {
                 throw new AccessDeniedException("Nobody has signed in");
             }

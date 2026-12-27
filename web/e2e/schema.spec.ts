@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { isPhone, open, otherSchema, putSchema, seededSchema } from './console';
+import { isAllowed, isPhone, open, otherSchema, putSchema, seededSchema } from './console';
 
 test.beforeEach(({ request }) => seededSchema(request));
 // The sample tenant should show the seeded schema to whoever looks at it next.
@@ -15,6 +15,7 @@ async function openPreview(page: Page) {
 
 test('the prepared draft changes four results, and is activated', async ({ page, request }) => {
   const before = await seededSchema(request);
+  expect(await isAllowed(request, 'user:kit', 'view', 'document:roadmap')).toBe(true);
   await openPreview(page);
   await expect(page.getByText('user:kit loses view on both documents')).toBeVisible();
   await expect(page.getByText('user:ines gains edit on both documents')).toBeVisible();
@@ -26,6 +27,10 @@ test('the prepared draft changes four results, and is activated', async ({ page,
   await expect(dialog.getByRole('listitem')).toHaveCount(4);
   await dialog.getByRole('button', { name: `Activate version ${before + 1}` }).click();
   await expect(page.getByRole('heading', { name: `Version ${before + 1} is active` })).toBeVisible();
+
+  // The text that was compared is the one in force, and not just any new version.
+  expect(await isAllowed(request, 'user:kit', 'view', 'document:roadmap')).toBe(false);
+  expect(await isAllowed(request, 'user:ines', 'edit', 'document:roadmap')).toBe(true);
 
   await page.getByRole('link', { name: 'Open audit log' }).click();
   await expect(page.getByRole('row', { name: /Schema activated/ }).first()).toContainText(
