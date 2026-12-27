@@ -55,7 +55,7 @@ test('the list comes in pages', async ({ page }) => {
   await open(page, '/relationships');
   await expect(page.getByText('First 50 shown')).toBeVisible();
   await page.getByRole('button', { name: 'Show 50 more' }).click();
-  await expect(page.getByText('First 50 shown')).toBeHidden();
+  await expect(page.getByText(/^(First 100 shown|\d+ relationships)$/)).toBeVisible();
   await page.getByRole('combobox', { name: 'Relation', exact: true }).selectOption('blocked');
   await expect(page.getByRole('row', { name: /document:roadmap/ })).toContainText('user:teo');
   await expect(page.getByRole('row', { name: /group:eng/ })).toHaveCount(0);

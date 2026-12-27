@@ -84,8 +84,7 @@ test.describe('beyond the limits', () => {
     await expect(answer(page, 'No answer')).toBeVisible();
     await expect(page.getByText(/an error, so nothing was allowed/)).toBeVisible();
     await expect(path(page).getByText('not known')).toBeVisible();
-    await expect(page.getByText('Allowed', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('Denied', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/^(Allow|Deny|Allowed|Denied)$/)).toHaveCount(0);
   });
 });
 

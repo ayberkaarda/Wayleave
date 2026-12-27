@@ -64,6 +64,19 @@ export async function seededSchema(request: APIRequestContext): Promise<number> 
   return now.source === SEEDED ? now.version : putSchema(request, SEEDED);
 }
 
+/** What the service itself says about a permission. */
+export async function isAllowed(
+  request: APIRequestContext,
+  subject: string,
+  permission: string,
+  resource: string,
+): Promise<boolean> {
+  const { allowed } = (await call(request, 'post', '/v1/check', { subject, permission, resource })) as {
+    allowed: boolean;
+  };
+  return allowed;
+}
+
 /** The same schema for the service, but another text and so another version. */
 export const otherSchema = `// Somebody else was faster.\n${SEEDED}`;
 
